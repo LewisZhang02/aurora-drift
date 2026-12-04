@@ -1,12 +1,21 @@
-// main.js — Aurora Drift's conductor: game state, input, the main loop,
-// scanning, landings, docking, anomalies, rescue, victory and defeat.
-// Simulation lives in ship.js, drawing in render.js, words in events.js.
+// main.js — conductor of Aurora Drift.
+// Owns the game state and the frame loop, and wires together the
+// simulation (ship.js), the painting (render.js), the narration
+// (events.js), the panels (ui.js), sound (audio.js) and saving
+// (save.js). Modes: title, playing, dialog, station, chart,
+// pause, help, end.
 
 import { generateGalaxy, nearestSites, makeRng } from './world.js';
-import { newShip, shipStats, stepShip, stepDrones, stepBullets, fireCannon, damageShip, spawnDrones, UPGRADES, cargoUsed } from './ship.js';
+import {
+  newShip, shipStats, stepShip, stepDrones, stepBullets, fireCannon,
+  damageShip, spawnDrones, UPGRADES,
+} from './ship.js';
 import { makeCamera, followCamera, drawFrame, drawStarChart, makeParticles, burst } from './render.js';
 import { planetLanding, SPACE_EVENTS, currentObjective, objectiveTarget, finalScore, PRICES } from './events.js';
-import { show, hide, showHud, updateHud, addLog, toast, banner, announce, openDialog, closeDialog, renderStation, renderEnd, isShown } from './ui.js';
+import {
+  show, hide, showHud, updateHud, addLog, toast, banner, announce,
+  openDialog, closeDialog, renderStation, renderEnd,
+} from './ui.js';
 import { initAudio, sfx, setEngineLevel, setAudioEnabled, audioEnabled } from './audio.js';
 import { saveGame, loadSave, clearSave, applySave } from './save.js';
 import { stageShot } from './shots.js';
@@ -18,10 +27,10 @@ const SHOT = params.get('shot');
 const SEED = Number(params.get('seed') || 20261204);
 
 let game = null;
-let mode = 'title'; // title | playing | dialog | station | chart | pause | end | help
-let keys = new Set();
-let mouse = { x: 0, y: 0, down: false };
-let lastTime = performance.now();
+let mode = 'title';
+const heldKeys = new Set();
+const mouse = { x: 0, y: 0, down: false };
+let lastFrameAt = performance.now();
 let eventTimer = 55;
 let hunterTimer = 100;
 let saveTimer = 0;
@@ -30,50 +39,69 @@ let lastObjectiveId = null;
 let lastEventId = null;
 let helpReturn = 'title';
 
-function newGame(seed) {
+function buildGame(seed) {
   const galaxy = generateGalaxy(seed);
   const ship = newShip(galaxy.home);
   const cam = makeCamera();
-  cam.w = canvas.width; cam.h = canvas.height;
-  const g = {
-    galaxy, ship, cam,
+  cam.w = canvas.width;
+  cam.h = canvas.height;
+  cam.x = ship.x - cam.w / 2;
+  cam.y = ship.y - cam.h / 2;
+  return {
+    galaxy,
+    ship,
+    cam,
     drones: spawnDrones(galaxy),
-    bullets: [], particles: makeParticles(),
-    time: 0, chartedCount: 0, soldOnce: false,
-    log: [], nearest: null, dockedAt: null,
-    frozenCamera: false, finished: false, won: false,
+    bullets: [],
+    particles: makeParticles(),
+    time: 0,
+    chartedCount: 0,
+    soldOnce: false,
+    log: [],
+    nearest: null,
+    dockedAt: null,
+    frozenCamera: false,
+    finished: false,
+    won: false,
     rng: makeRng(seed ^ 0x9e3779b9),
   };
-  cam.x = ship.x - cam.w / 2; cam.y = ship.y - cam.h / 2;
-  return g;
 }
 
-function resize() {
+function resizeCanvas() {
   canvas.width = window.innerWidth;
   canvas.height = window.innerHeight;
-  if (game) { game.cam.w = canvas.width; game.cam.h = canvas.height; }
+  if (game) {
+    game.cam.w = canvas.width;
+    game.cam.h = canvas.height;
+  }
 }
-window.addEventListener('resize', resize);
-resize();
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
 
+// Score as the HUD shows it: exploration points plus the tallies.
 function totalScore(g) {
   return g.ship.score + g.chartedCount * 100 + g.ship.kills * 60 + g.ship.keys * 300;
 }
 
 function startRun(seed, save) {
-  game = newGame(seed);
+  game = buildGame(seed);
   if (save) applySave(game, save);
-  hide('screen-title'); hide('screen-how'); hide('screen-end'); hide('screen-pause');
+  hide('screen-title');
+  hide('screen-how');
+  hide('screen-end');
+  hide('screen-pause');
   showHud(true);
   mode = 'playing';
-  eventTimer = 55; hunterTimer = 110; endTimer = -1;
+  eventTimer = 55;
+  hunterTimer = 110;
+  endTimer = -1;
   lastObjectiveId = null;
-  if (!save) {
+  if (save) {
+    addLog(game, 'Voyage resumed. The stars kept our place.', 'good');
+  } else {
     addLog(game, 'Left <b>Port Lumen</b>. The Expanse is dark, but the charts are ours to draw.', '');
     addLog(game, 'Mission: chart worlds, recover <b>3 Star Keys</b>, light the <b>Aurora Beacon</b>.', 'gold');
     if (!SHOT) banner('CHART THE SILENT EXPANSE', 2800);
-  } else {
-    addLog(game, 'Voyage resumed. The stars kept our place.', 'good');
   }
   updateHud(game);
   announce('Mission started. Scan your first planet by holding Space nearby.');
@@ -85,20 +113,23 @@ function endRun(won, reason) {
   game.won = won;
   mode = 'end';
   clearSave();
-  const info = finalScore(game, won);
-  renderEnd(won, info, reason);
+  renderEnd(won, finalScore(game, won), reason);
   show('screen-end');
   sfx(won ? 'win' : 'lose');
   announce(won ? 'Mission complete. The Beacon burns again.' : 'Mission lost.');
 }
 
+// Apply hull damage with its feedback: sparks, sound, log, alarm,
+// and the slow fuse to the defeat screen when the hull gives out.
 function hurt(amount, source) {
   const ship = game.ship;
-  const before = ship.hull;
+  const hullBefore = ship.hull;
   const died = damageShip(ship, amount);
   burst(game.particles, ship.x, ship.y, '#ff6b7a', 10, 120, 0.6, 3);
   sfx('hit');
-  if (ship.hull < before) addLog(game, 'Hull hit by ' + source + ' (-' + Math.round(before - ship.hull) + '). Hull ' + Math.round(ship.hull) + '.', 'bad');
+  if (ship.hull < hullBefore) {
+    addLog(game, 'Hull hit by ' + source + ' (-' + Math.round(hullBefore - ship.hull) + '). Hull ' + Math.round(ship.hull) + '.', 'bad');
+  }
   if (ship.hull <= 25 && !died) sfx('alarm');
   if (died) {
     burst(game.particles, ship.x, ship.y, '#ffb35c', 70, 220, 1.4, 4);
@@ -108,42 +139,57 @@ function hurt(amount, source) {
   }
 }
 
+// Holding Space sweeps the nearest uncharted world inside scan range.
 function scanStep(dt) {
   const ship = game.ship;
-  const st = shipStats(ship);
-  if (!keys.has(' ')) return;
-  let best = null;
-  for (const p of game.galaxy.planets) {
-    if (p.charted) continue;
-    const d = Math.hypot(p.x - ship.x, p.y - ship.y);
-    if (d < st.scanRange + p.r && (!best || d < best.d)) best = { p, d };
+  if (!heldKeys.has(' ')) return;
+  const stats = shipStats(ship);
+  let target = null;
+  let targetDist = Infinity;
+  for (const planet of game.galaxy.planets) {
+    if (planet.charted) continue;
+    const dist = Math.hypot(planet.x - ship.x, planet.y - ship.y);
+    if (dist < stats.scanRange + planet.r && dist < targetDist) {
+      target = planet;
+      targetDist = dist;
+    }
   }
-  if (!best) return;
-  const p = best.p;
-  p.scan = Math.min(1, p.scan + st.scanRate * dt);
-  if (Math.random() < dt * 6) burst(game.particles, p.x, p.y, '#5ee7ff', 2, 60, 0.7, 2.4);
-  if (p.scan >= 1) {
-    p.charted = true;
+  if (!target) return;
+  target.scan = Math.min(1, target.scan + stats.scanRate * dt);
+  if (Math.random() < dt * 6) burst(game.particles, target.x, target.y, '#5ee7ff', 2, 60, 0.7, 2.4);
+  if (target.scan >= 1) {
+    target.charted = true;
     game.chartedCount++;
-    burst(game.particles, p.x, p.y, '#7bed9f', 34, 130, 1.2, 3.2);
+    burst(game.particles, target.x, target.y, '#7bed9f', 34, 130, 1.2, 3.2);
     sfx('charted');
-    banner('WORLD CHARTED: ' + p.name.toUpperCase(), 2400);
-    addLog(game, 'Charted <b>' + p.name + '</b> (' + game.chartedCount + '/18). +100 score. Press E nearby to land.', 'good');
-    announce(p.name + ' charted.');
+    banner('WORLD CHARTED: ' + target.name.toUpperCase(), 2400);
+    addLog(game, 'Charted <b>' + target.name + '</b> (' + game.chartedCount + '/18). +100 score. Press E nearby to land.', 'good');
+    announce(target.name + ' charted.');
   } else if (Math.random() < dt * 0.8) {
     sfx('scan');
   }
 }
 
+function brakeShip() {
+  game.ship.vx *= 0.2;
+  game.ship.vy *= 0.2;
+  game.ship.thrusting = false;
+  game.ship.boosting = false;
+  setEngineLevel(0.05);
+}
+
+// The E key: land, dock, claim a key, or wake the Beacon.
 function interact() {
-  const ship = game.ship;
   const near = game.nearest;
   if (!near || mode !== 'playing') return;
   if (near.kind === 'planet' && near.d < near.ref.r + 110) {
-    if (!near.ref.charted) { toast('Uncharted — hold SPACE to scan ' + near.ref.name + ' first.'); return; }
+    if (!near.ref.charted) {
+      toast('Uncharted — hold SPACE to scan ' + near.ref.name + ' first.');
+      return;
+    }
     openLanding(near.ref);
   } else if (near.kind === 'station' && near.d < 130) {
-    dock(near.ref);
+    dockAt(near.ref);
   } else if (near.kind === 'anomaly' && near.d < 150) {
     enterAnomaly(near.ref);
   } else if (near.kind === 'beacon' && near.d < 150) {
@@ -153,9 +199,8 @@ function interact() {
 
 function openLanding(planet) {
   mode = 'dialog';
-  shipStop();
-  const dialog = planetLanding(planet);
-  openDialog(dialog, (choice) => {
+  brakeShip();
+  openDialog(planetLanding(planet), (choice) => {
     const text = choice.outcome(game.ship, game.rng);
     planet.visited++;
     game.ship.landings++;
@@ -169,54 +214,55 @@ function openLanding(planet) {
   });
 }
 
-function shipStop() {
-  game.ship.vx *= 0.2; game.ship.vy *= 0.2;
-  game.ship.thrusting = false; game.ship.boosting = false;
-  setEngineLevel(0.05);
-}
-
-function dock(station) {
+function dockAt(station) {
   mode = 'station';
   game.dockedAt = station;
-  shipStop();
+  brakeShip();
   sfx('dock');
   addLog(game, 'Docked at <b>' + station.name + '</b>.', '');
   renderStation(game, station, stationAction);
   show('screen-station');
 }
 
+// One dock transaction, then the shop repaints with fresh numbers.
 function stationAction(act) {
   const ship = game.ship;
-  const st = shipStats(ship);
+  const stats = shipStats(ship);
   if (act === 'refuel') {
-    const need = Math.ceil(st.maxFuel - ship.fuel);
+    const need = Math.ceil(stats.maxFuel - ship.fuel);
     const pay = Math.min(need, ship.credits);
-    ship.credits -= pay; ship.fuel += pay;
-    sfx('credits'); addLog(game, 'Refuelled +' + pay + ' at ' + game.dockedAt.name + '.', '');
+    ship.credits -= pay;
+    ship.fuel += pay;
+    sfx('credits');
+    addLog(game, 'Refuelled +' + pay + ' at ' + game.dockedAt.name + '.', '');
   } else if (act === 'repair') {
-    const need = Math.ceil(st.maxHull - ship.hull);
+    const need = Math.ceil(stats.maxHull - ship.hull);
     const pay = Math.min(need * 2, ship.credits);
-    ship.credits -= pay; ship.hull += Math.floor(pay / 2);
-    sfx('credits'); addLog(game, 'Hull repaired to ' + Math.round(ship.hull) + '.', 'good');
+    ship.credits -= pay;
+    ship.hull += Math.floor(pay / 2);
+    sfx('credits');
+    addLog(game, 'Hull repaired to ' + Math.round(ship.hull) + '.', 'good');
   } else if (act.startsWith('sell-')) {
     const kind = act.slice(5);
     const gain = ship.cargo[kind] * PRICES[kind];
-    ship.credits += gain; ship.cargo[kind] = 0;
+    ship.credits += gain;
+    ship.cargo[kind] = 0;
     game.soldOnce = true;
-    sfx('credits'); addLog(game, 'Sold ' + kind + ' for ' + gain + ' credits.', 'gold');
+    sfx('credits');
+    addLog(game, 'Sold ' + kind + ' for ' + gain + ' credits.', 'gold');
   } else if (act.startsWith('buy-')) {
     const key = act.slice(4);
-    const lvl = ship.upgrades[key];
-    const cost = UPGRADES[key].costs[lvl];
-    if (ship.credits >= cost && lvl < 3) {
+    const level = ship.upgrades[key];
+    const cost = UPGRADES[key].costs[level];
+    if (ship.credits >= cost && level < 3) {
       ship.credits -= cost;
       ship.upgrades[key]++;
       if (key === 'shield') ship.shield = shipStats(ship).maxShield;
       if (key === 'tank') ship.fuel += 45;
       if (key === 'hull') ship.hull += 35;
       sfx('upgrade');
-      addLog(game, '<b>' + UPGRADES[key].label + '</b> upgraded to Mk ' + (lvl + 1) + '.', 'good');
-      toast(UPGRADES[key].label + ' Mk ' + (lvl + 1) + ' installed!');
+      addLog(game, '<b>' + UPGRADES[key].label + '</b> upgraded to Mk ' + (level + 1) + '.', 'good');
+      toast(UPGRADES[key].label + ' Mk ' + (level + 1) + ' installed!');
     }
   }
   renderStation(game, game.dockedAt, stationAction);
@@ -226,8 +272,11 @@ function stationAction(act) {
 
 function enterAnomaly(anomaly) {
   const ship = game.ship;
-  if (anomaly.keyTaken) { toast(anomaly.name + ' is quiet now. Its key is already yours.'); return; }
-  const guards = game.drones.filter((d) => d.homeAnomaly === anomaly.id && d.alive);
+  if (anomaly.keyTaken) {
+    toast(anomaly.name + ' is quiet now. Its key is already yours.');
+    return;
+  }
+  const guards = game.drones.filter((drone) => drone.homeAnomaly === anomaly.id && drone.alive);
   if (guards.length > 0) {
     toast(guards.length + ' guardian drone(s) defend ' + anomaly.name + ' — destroy them with F / click!', 3200);
     sfx('alarm');
@@ -259,45 +308,62 @@ function touchBeacon() {
   game.wonPending = true;
 }
 
+// A random encounter interrupts the cruise; never the same one twice
+// in a row.
 function fireSpaceEvent() {
-  const pool = SPACE_EVENTS.filter((e) => e.id !== lastEventId);
-  const ev = pool[Math.floor(game.rng() * pool.length)];
-  lastEventId = ev.id;
+  const pool = SPACE_EVENTS.filter((event) => event.id !== lastEventId);
+  const event = pool[Math.floor(game.rng() * pool.length)];
+  lastEventId = event.id;
   mode = 'dialog';
-  shipStop();
+  brakeShip();
   sfx('scan');
-  openDialog(ev, (choice) => {
+  openDialog(event, (choice) => {
     const text = choice.outcome(game.ship, game.rng);
     closeDialog();
     mode = 'playing';
-    addLog(game, '<b>' + ev.title + '</b>: ' + text, 'gold');
+    addLog(game, '<b>' + event.title + '</b>: ' + text, 'gold');
     toast(text, 3600);
     sfx('pickup');
     saveGame(game);
   });
 }
 
+// Dry tanks far from help: the rescue tug answers, for a price.
 function rescueCheck() {
   const ship = game.ship;
   if (ship.fuel > 0 || mode !== 'playing' || ship.dead) return;
   const speed = Math.hypot(ship.vx, ship.vy);
-  const nearestStation = Math.min(...game.galaxy.stations.map((s) => Math.hypot(s.x - ship.x, s.y - ship.y)));
-  if (speed > 25 || nearestStation < 260) return;
+  const stationDist = Math.min(...game.galaxy.stations.map((s) => Math.hypot(s.x - ship.x, s.y - ship.y)));
+  if (speed > 25 || stationDist < 260) return;
   mode = 'dialog';
   sfx('alarm');
   openDialog({
-    kicker: 'EMERGENCY', title: 'Stranded in the Dark',
+    kicker: 'EMERGENCY',
+    title: 'Stranded in the Dark',
     body: 'The tanks are dry and the nearest station is far beyond drifting range. A rescue tug answers your beacon — for a price.',
     choices: [
-      { id: 'tow', label: 'Accept the tow (80 credits)', note: 'If you cannot pay, the tug takes cargo instead.',
+      {
+        id: 'tow',
+        label: 'Accept the tow (80 credits)',
+        note: 'If you cannot pay, the tug takes cargo instead.',
         outcome: (s) => {
-          let paid = Math.min(80, s.credits);
+          const paid = Math.min(80, s.credits);
           s.credits -= paid;
-          if (paid < 80) { s.cargo.ore = 0; s.cargo.ice = 0; }
-          const st = game.galaxy.stations.slice().sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
-          s.x = st.x + 90; s.y = st.y; s.vx = 0; s.vy = 0; s.fuel = 35;
-          return 'The tug hauls you to ' + st.name + ' with 35 fuel aboard. Expensive lesson: watch the gauge.';
-        } },
+          if (paid < 80) {
+            s.cargo.ore = 0;
+            s.cargo.ice = 0;
+          }
+          const station = game.galaxy.stations
+            .slice()
+            .sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
+          s.x = station.x + 90;
+          s.y = station.y;
+          s.vx = 0;
+          s.vy = 0;
+          s.fuel = 35;
+          return 'The tug hauls you to ' + station.name + ' with 35 fuel aboard. Expensive lesson: watch the gauge.';
+        },
+      },
     ],
   }, (choice) => {
     const text = choice.outcome(game.ship, game.rng);
@@ -309,18 +375,26 @@ function rescueCheck() {
   });
 }
 
+// Once six worlds are charted, lone hunters start shadowing the ship.
 function hunterCheck(dt) {
   hunterTimer -= dt;
   if (hunterTimer > 0 || game.chartedCount < 6) return;
   hunterTimer = 95 + game.rng() * 40;
-  const aliveHunters = game.drones.filter((d) => d.alive && !d.homeAnomaly).length;
-  if (aliveHunters >= 2) return;
+  const huntersAlive = game.drones.filter((drone) => drone.alive && !drone.homeAnomaly).length;
+  if (huntersAlive >= 2) return;
   const ship = game.ship;
-  const ang = game.rng() * Math.PI * 2;
+  const angle = game.rng() * Math.PI * 2;
   game.drones.push({
-    id: 1000 + Math.floor(game.rng() * 100000), homeAnomaly: null,
-    x: ship.x + Math.cos(ang) * 520, y: ship.y + Math.sin(ang) * 520,
-    vx: 0, vy: 0, hp: 4, angle: 0, fireTimer: 1.4, alive: true,
+    id: 1000 + Math.floor(game.rng() * 100000),
+    homeAnomaly: null,
+    x: ship.x + Math.cos(angle) * 520,
+    y: ship.y + Math.sin(angle) * 520,
+    vx: 0,
+    vy: 0,
+    hp: 4,
+    angle: 0,
+    fireTimer: 1.4,
+    alive: true,
   });
   addLog(game, 'A hunter drone has picked up our trail. Weapons free (F).', 'bad');
   toast('Hunter drone inbound!', 2400);
@@ -328,52 +402,60 @@ function hunterCheck(dt) {
 }
 
 function objectiveCheck() {
-  const obj = currentObjective(game);
-  const id = obj ? obj.id : 'done';
+  const objective = currentObjective(game);
+  const id = objective ? objective.id : 'done';
   if (lastObjectiveId && id !== lastObjectiveId) {
-    toast('Objective complete! Next: ' + (obj ? obj.text : 'the Expanse is yours.'), 3000);
+    toast('Objective complete! Next: ' + (objective ? objective.text : 'the Expanse is yours.'), 3000);
     sfx('charted');
   }
   lastObjectiveId = id;
 }
 
+// One simulation tick while flying: input, ship, drones, bolts,
+// rocks, scanning, encounters, hunters, saving, and the end fuse.
 function stepGame(dt) {
   const ship = game.ship;
   game.time += dt;
   const input = {
-    ax: (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0),
-    ay: (keys.has('s') || keys.has('arrowdown') ? 1 : 0) - (keys.has('w') || keys.has('arrowup') ? 1 : 0),
-    boost: keys.has('shift'),
-    scan: keys.has(' '),
+    ax: (heldKeys.has('d') || heldKeys.has('arrowright') ? 1 : 0) - (heldKeys.has('a') || heldKeys.has('arrowleft') ? 1 : 0),
+    ay: (heldKeys.has('s') || heldKeys.has('arrowdown') ? 1 : 0) - (heldKeys.has('w') || heldKeys.has('arrowup') ? 1 : 0),
+    boost: heldKeys.has('shift'),
+    scan: heldKeys.has(' '),
   };
-  const len = Math.hypot(input.ax, input.ay) || 1;
-  input.ax /= len; input.ay /= len;
+  const length = Math.hypot(input.ax, input.ay) || 1;
+  input.ax /= length;
+  input.ay /= length;
 
-  for (const ev of stepShip(ship, input, dt, game.galaxy)) {
-    if (ev.type === 'damage') hurt(ev.amount, ev.source);
-    if (ev.type === 'fuel-empty') { addLog(game, 'Fuel exhausted! Drift toward a station or call rescue.', 'bad'); sfx('alarm'); }
+  for (const event of stepShip(ship, input, dt, game.galaxy)) {
+    if (event.type === 'damage') hurt(event.amount, event.source);
+    if (event.type === 'fuel-empty') {
+      addLog(game, 'Fuel exhausted! Drift toward a station or call rescue.', 'bad');
+      sfx('alarm');
+    }
   }
   setEngineLevel(ship.thrusting ? (ship.boosting ? 1 : 0.55) : 0.12);
 
-  if ((keys.has('f') || mouse.down) && !ship.dead) {
-    const aimX = mouse.x + game.cam.x, aimY = mouse.y + game.cam.y;
+  if ((heldKeys.has('f') || mouse.down) && !ship.dead) {
+    const aimX = mouse.x + game.cam.x;
+    const aimY = mouse.y + game.cam.y;
     if (fireCannon(ship, aimX, aimY, game.bullets)) sfx('fire');
   }
-  for (const ev of stepDrones(game.drones, ship, dt, game.bullets)) {
-    if (ev.type === 'damage') hurt(ev.amount, ev.source);
+  for (const event of stepDrones(game.drones, ship, dt, game.bullets)) {
+    if (event.type === 'damage') hurt(event.amount, event.source);
   }
-  for (const ev of stepBullets(game.bullets, ship, game.drones, dt)) {
-    if (ev.type === 'damage') hurt(ev.amount, ev.source);
-    if (ev.type === 'drone-hit') {
-      burst(game.particles, ev.x, ev.y, ev.killed ? '#ffb35c' : '#ff6b7a', ev.killed ? 30 : 8, 140, 0.7, 3);
-      sfx(ev.killed ? 'explosion' : 'hit');
-      if (ev.killed) addLog(game, 'Drone destroyed. +60 score (' + ship.kills + ' total).', 'good');
+  for (const event of stepBullets(game.bullets, ship, game.drones, dt)) {
+    if (event.type === 'damage') hurt(event.amount, event.source);
+    if (event.type === 'drone-hit') {
+      burst(game.particles, event.x, event.y, event.killed ? '#ffb35c' : '#ff6b7a', event.killed ? 30 : 8, 140, 0.7, 3);
+      sfx(event.killed ? 'explosion' : 'hit');
+      if (event.killed) addLog(game, 'Drone destroyed. +60 score (' + ship.kills + ' total).', 'good');
     }
   }
-  for (const a of game.galaxy.asteroids) {
-    a.x += a.vx * dt; a.y += a.vy * dt;
-    if (a.x < 40 || a.x > 4560) a.vx *= -1;
-    if (a.y < 40 || a.y > 3160) a.vy *= -1;
+  for (const rock of game.galaxy.asteroids) {
+    rock.x += rock.vx * dt;
+    rock.y += rock.vy * dt;
+    if (rock.x < 40 || rock.x > 4560) rock.vx *= -1;
+    if (rock.y < 40 || rock.y > 3160) rock.vy *= -1;
   }
   scanStep(dt);
   rescueCheck();
@@ -385,31 +467,34 @@ function stepGame(dt) {
   }
   objectiveCheck();
   saveTimer -= dt;
-  if (saveTimer <= 0) { saveTimer = 5; saveGame(game); }
+  if (saveTimer <= 0) {
+    saveTimer = 5;
+    saveGame(game);
+  }
   if (endTimer > 0) {
     endTimer -= dt;
-    if (endTimer <= 0) endRun(!!game.wonPending, game.loseReason || '');
+    if (endTimer <= 0) endRun(Boolean(game.wonPending), game.loseReason || '');
   }
 }
 
+// The render loop: simulate when flying, keep the staged cover
+// scene breathing for its photograph, then paint.
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - lastTime) / 1000);
-  lastTime = now;
+  const dt = Math.min(0.05, (now - lastFrameAt) / 1000);
+  lastFrameAt = now;
   const time = now / 1000;
   if (!game) return;
 
   if (mode === 'playing' && !SHOT) stepGame(dt);
   if (SHOT === 'cover' && mode === 'playing') {
-    // Keep the staged cover scene alive for the camera: engines lit,
-    // scanner sweeping, fresh particles every second.
     game.ship.thrusting = true;
     game.ship.scanPulse = 0.85;
     game.shotFx = (game.shotFx || 0) - dt;
     if (game.shotFx <= 0) {
       game.shotFx = 0.9;
-      const p = game.galaxy.planets.find((pl) => !pl.charted && pl.scan > 0);
-      if (p) burst(game.particles, p.x - 40, p.y - 30, '#5ee7ff', 14, 80, 1.0, 2.8);
+      const scanning = game.galaxy.planets.find((planet) => !planet.charted && planet.scan > 0);
+      if (scanning) burst(game.particles, scanning.x - 40, scanning.y - 30, '#5ee7ff', 14, 80, 1.0, 2.8);
       burst(game.particles, game.ship.x - 18, game.ship.y + 6, '#ffb35c', 10, 60, 0.7, 2.8);
     }
   }
@@ -423,66 +508,145 @@ function frame(now) {
     }
   }
   const view = mode === 'title' ? { hideMinimap: true } : objectiveTarget(game);
-  drawFrame(ctx, game.cam, game.galaxy, game.ship, game.drones, game.bullets, game.particles, time, (mode === 'playing' || SHOT) ? dt : 0, view);
+  drawFrame(ctx, game.cam, game.galaxy, game.ship, game.drones, game.bullets, game.particles, time, mode === 'playing' || SHOT ? dt : 0, view);
   if (mode !== 'title') {
-    game.ship.scoreDisplay = totalScore(game);
     updateHud(game);
     document.getElementById('score-num').textContent = totalScore(game);
   }
 }
 
-// ---- input ----
-window.addEventListener('keydown', (e) => {
+// ---- input wiring ----
+function normalizeKey(event) {
+  const key = event.key.toLowerCase();
+  return key === ' ' ? ' ' : key;
+}
+
+window.addEventListener('keydown', (event) => {
   initAudio();
-  const k = e.key.toLowerCase();
-  keys.add(k === ' ' ? ' ' : k);
-  if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
+  const key = normalizeKey(event);
+  heldKeys.add(key);
+  if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) event.preventDefault();
   if (!game) return;
   if (mode === 'playing') {
-    if (k === 'e') interact();
-    if (k === 'm') { mode = 'chart'; drawStarChart(document.getElementById('chart-canvas').getContext('2d'), game.galaxy, game.ship); show('screen-chart'); }
-    if (k === 'p') { mode = 'pause'; document.getElementById('pause-stats').textContent = 'Score ' + totalScore(game) + ' · Worlds ' + game.chartedCount + '/18 · Star Keys ' + game.ship.keys + '/3 · Time ' + Math.floor(game.time / 60) + ' min'; show('screen-pause'); }
-    if (k === 'h') { helpReturn = 'playing'; mode = 'help'; show('screen-how'); }
-  } else if (mode === 'chart' && (k === 'm' || k === 'escape')) {
-    mode = 'playing'; hide('screen-chart');
-  } else if (mode === 'pause' && (k === 'p' || k === 'escape')) {
-    mode = 'playing'; hide('screen-pause');
-  } else if (mode === 'station' && (k === 'e' || k === 'escape')) {
-    mode = 'playing'; hide('screen-station'); game.dockedAt = null;
-  } else if (mode === 'dialog' && ['1', '2', '3', '4'].includes(k)) {
-    const btns = document.querySelectorAll('#dialog-choices button');
-    const btn = btns[Number(k) - 1];
-    if (btn) btn.click();
+    if (key === 'e') interact();
+    if (key === 'm') {
+      mode = 'chart';
+      drawStarChart(document.getElementById('chart-canvas').getContext('2d'), game.galaxy, game.ship);
+      show('screen-chart');
+    }
+    if (key === 'p') {
+      mode = 'pause';
+      document.getElementById('pause-stats').textContent =
+        'Score ' + totalScore(game) + ' · Worlds ' + game.chartedCount + '/18 · Star Keys ' +
+        game.ship.keys + '/3 · Time ' + Math.floor(game.time / 60) + ' min';
+      show('screen-pause');
+    }
+    if (key === 'h') {
+      helpReturn = 'playing';
+      mode = 'help';
+      show('screen-how');
+    }
+  } else if (mode === 'chart' && (key === 'm' || key === 'escape')) {
+    mode = 'playing';
+    hide('screen-chart');
+  } else if (mode === 'pause' && (key === 'p' || key === 'escape')) {
+    mode = 'playing';
+    hide('screen-pause');
+  } else if (mode === 'station' && (key === 'e' || key === 'escape')) {
+    mode = 'playing';
+    hide('screen-station');
+    game.dockedAt = null;
+  } else if (mode === 'dialog' && ['1', '2', '3', '4'].includes(key)) {
+    const buttons = document.querySelectorAll('#dialog-choices button');
+    const button = buttons[Number(key) - 1];
+    if (button) button.click();
   }
 });
-window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase() === ' ' ? ' ' : e.key.toLowerCase()));
-canvas.addEventListener('mousemove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
-canvas.addEventListener('mousedown', (e) => { initAudio(); mouse.down = true; mouse.x = e.clientX; mouse.y = e.clientY; });
-window.addEventListener('mouseup', () => { mouse.down = false; });
+window.addEventListener('keyup', (event) => heldKeys.delete(normalizeKey(event)));
+canvas.addEventListener('mousemove', (event) => {
+  mouse.x = event.clientX;
+  mouse.y = event.clientY;
+});
+canvas.addEventListener('mousedown', (event) => {
+  initAudio();
+  mouse.down = true;
+  mouse.x = event.clientX;
+  mouse.y = event.clientY;
+});
+window.addEventListener('mouseup', () => {
+  mouse.down = false;
+});
 
 // ---- buttons ----
-document.getElementById('btn-start').addEventListener('click', () => { initAudio(); sfx('click'); clearSave(); startRun(SEED + Math.floor(Math.random() * 100000)); });
-document.getElementById('btn-continue').addEventListener('click', () => {
+function onClick(id, handler) {
+  document.getElementById(id).addEventListener('click', handler);
+}
+
+onClick('btn-start', () => {
+  initAudio();
+  sfx('click');
+  clearSave();
+  startRun(SEED + Math.floor(Math.random() * 100000));
+});
+onClick('btn-continue', () => {
   initAudio();
   const save = loadSave();
   if (save) startRun(save.seed, save);
 });
-document.getElementById('btn-how').addEventListener('click', () => { helpReturn = 'title'; mode = 'help'; hide('screen-title'); show('screen-how'); });
-document.getElementById('btn-how-back').addEventListener('click', () => {
-  hide('screen-how');
-  if (helpReturn === 'playing' && game) { mode = 'playing'; } else { mode = 'title'; show('screen-title'); }
+onClick('btn-how', () => {
+  helpReturn = 'title';
+  mode = 'help';
+  hide('screen-title');
+  show('screen-how');
 });
-document.getElementById('btn-undock').addEventListener('click', () => { mode = 'playing'; hide('screen-station'); game.dockedAt = null; sfx('click'); });
-document.getElementById('btn-chart-close').addEventListener('click', () => { mode = 'playing'; hide('screen-chart'); });
-document.getElementById('btn-resume').addEventListener('click', () => { mode = 'playing'; hide('screen-pause'); });
-document.getElementById('btn-restart').addEventListener('click', () => { clearSave(); startRun(SEED + Math.floor(Math.random() * 100000)); });
-document.getElementById('btn-quit-title').addEventListener('click', () => { hide('screen-pause'); showHud(false); show('screen-title'); mode = 'title'; refreshContinue(); });
-document.getElementById('btn-again').addEventListener('click', () => { startRun(SEED + Math.floor(Math.random() * 100000)); });
-document.getElementById('btn-end-title').addEventListener('click', () => { hide('screen-end'); showHud(false); show('screen-title'); mode = 'title'; refreshContinue(); });
-document.getElementById('btn-sound').addEventListener('click', (e) => {
+onClick('btn-how-back', () => {
+  hide('screen-how');
+  if (helpReturn === 'playing' && game) {
+    mode = 'playing';
+  } else {
+    mode = 'title';
+    show('screen-title');
+  }
+});
+onClick('btn-undock', () => {
+  mode = 'playing';
+  hide('screen-station');
+  game.dockedAt = null;
+  sfx('click');
+});
+onClick('btn-chart-close', () => {
+  mode = 'playing';
+  hide('screen-chart');
+});
+onClick('btn-resume', () => {
+  mode = 'playing';
+  hide('screen-pause');
+});
+onClick('btn-restart', () => {
+  clearSave();
+  startRun(SEED + Math.floor(Math.random() * 100000));
+});
+onClick('btn-quit-title', () => {
+  hide('screen-pause');
+  showHud(false);
+  show('screen-title');
+  mode = 'title';
+  refreshContinue();
+});
+onClick('btn-again', () => {
+  startRun(SEED + Math.floor(Math.random() * 100000));
+});
+onClick('btn-end-title', () => {
+  hide('screen-end');
+  showHud(false);
+  show('screen-title');
+  mode = 'title';
+  refreshContinue();
+});
+onClick('btn-sound', (event) => {
   initAudio();
   setAudioEnabled(!audioEnabled());
-  e.target.textContent = audioEnabled() ? 'SOUND ON' : 'SOUND OFF';
+  event.target.textContent = audioEnabled() ? 'SOUND ON' : 'SOUND OFF';
 });
 
 function refreshContinue() {
@@ -490,27 +654,31 @@ function refreshContinue() {
 }
 
 // ---- boot ----
-// A small console door for curious captains (and automated play-tests):
-// window.auroraDrift() returns the live game state.
+// A console door for curious captains and automated play-tests:
+// window.auroraDrift() hands back the live game state.
 window.auroraDrift = () => game;
-game = newGame(SEED);
-// Title backdrop: frame the home station and its nearest world.
-(function frameTitle() {
+game = buildGame(SEED);
+
+// Title backdrop: the nearest world and the ship framed above the
+// title card, drifting gently while the player reads.
+(function frameTitleBackdrop() {
   const home = game.galaxy.home;
-  const near = game.galaxy.planets.slice().sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
-  // Frame the nearest world and the ship above the title card, so the
-  // backdrop already shows the game: a ship, a planet, open space.
-  game.cam.x = near.x - game.cam.w * 0.66;
-  game.cam.y = near.y - 112;
+  const nearest = game.galaxy.planets
+    .slice()
+    .sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
+  game.cam.x = nearest.x - game.cam.w * 0.66;
+  game.cam.y = nearest.y - 112;
   game.titleCamX = game.cam.x;
   game.titleCamY = game.cam.y;
-  game.ship.x = near.x - 310; game.ship.y = near.y - 24;
-  game.ship.angle = Math.atan2(near.y - game.ship.y, near.x - game.ship.x);
+  game.ship.x = nearest.x - 310;
+  game.ship.y = nearest.y - 24;
+  game.ship.angle = Math.atan2(nearest.y - game.ship.y, nearest.x - game.ship.x);
   game.ship.thrusting = true;
 })();
 refreshContinue();
 requestAnimationFrame(frame);
 
+// Screenshot staging: jump straight into the arranged scene.
 if (SHOT && SHOT !== 'title') {
   startRun(SEED);
   stageShot(game, SHOT);
