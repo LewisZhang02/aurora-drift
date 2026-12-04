@@ -1,10 +1,11 @@
-// Aurora Drift — hand-in program (Node 22, standard library only).
+// Aurora Drift — the hand-in program (Node 22, standard library only).
 //
-// The game is this repository's game/ folder: plain static files a desktop
-// browser loads offline (game/index.html plus its ES modules, no library,
-// no network request). This program copies game/ and screenshots/ to the
-// output directory and writes dossier.json — the summary the judge reads —
-// with the vendored make.fun library, exactly as the scorer rebuilds it.
+// The entry is the game/ folder: static files a desktop browser opens
+// offline (game/index.html plus its ES modules; no library, no
+// network). This program stages game/ and screenshots/ into the
+// output directory and writes dossier.json — the document the judge
+// reads — through the vendored make.fun library, byte for byte the
+// way the scorer rebuilds it.
 //
 // Local check:  mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 // Play locally: node serve.ts  then open http://localhost:8080
@@ -14,11 +15,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier, DossierError, type DossierCaps } from './vendor/makefun-game.ts';
 
-const here = fileURLToPath(new URL('.', import.meta.url));
-const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+const repoDir = fileURLToPath(new URL('.', import.meta.url));
+const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-// The scorer's caps for this bounty family: the dossier text is capped at
-// 160 KiB; screenshots at most 4 files of 256 KiB; game/ at most 993
+// Caps the scorer applies to this bounty family: dossier text at most
+// 160 KiB; at most 4 screenshots of 256 KiB; game/ at most 993
 // entries and 48 MiB (the grader caps all of /output at 1000 entries).
 const caps: DossierCaps = {
   text_max_bytes: 163840,
@@ -28,34 +29,48 @@ const caps: DossierCaps = {
   game_path_max_bytes: 1000,
 };
 
-mkdirSync(out, { recursive: true });
-cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
-mkdirSync(join(out, 'screenshots'), { recursive: true });
-if (existsSync(join(here, 'screenshots'))) {
-  cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+function stageFiles(): void {
+  mkdirSync(outputDir, { recursive: true });
+  cpSync(join(repoDir, 'game'), join(outputDir, 'game'), { recursive: true });
+  mkdirSync(join(outputDir, 'screenshots'), { recursive: true });
+  if (existsSync(join(repoDir, 'screenshots'))) {
+    cpSync(join(repoDir, 'screenshots'), join(outputDir, 'screenshots'), { recursive: true });
+  }
 }
 
-try {
-  const dossier = buildDossier(out, caps);
-  writeFileSync(join(out, 'dossier.json'), dossier);
-  console.log('dossier.json written (' + dossier.length + ' bytes): game/ and screenshots/ handed in.');
-} catch (err) {
-  if (!(err instanceof DossierError)) throw err;
-  // The grader keeps a run's output from us, so say everything fixable here:
-  // the library's own refusal, plus a plain listing of the usual suspects.
+// When the library refuses the dossier, name every fixable cause:
+// the grader's output stays hidden from us, so this is our one
+// chance to say what to repair.
+function explainRefusal(err: DossierError): void {
   console.error('dossier refused: ' + err.message);
-  const shotsDir = join(out, 'screenshots');
+  const shotsDir = join(outputDir, 'screenshots');
   if (existsSync(shotsDir)) {
-    for (const name of readdirSync(shotsDir)) {
+    const names = readdirSync(shotsDir);
+    for (const name of names) {
       const size = statSync(join(shotsDir, name)).size;
       if (size > caps.screenshots.max_bytes) {
         console.error('  screenshots/' + name + ' is ' + size + ' bytes, over the ' + caps.screenshots.max_bytes + ' cap');
       }
     }
-    const count = readdirSync(shotsDir).length;
-    if (count > caps.screenshots.max) console.error('  screenshots/ holds ' + count + ' files, over the max of ' + caps.screenshots.max);
-    if (count < 3) console.error('  screenshots/ holds ' + count + ' files; the bounty needs 3 or 4');
+    if (names.length > caps.screenshots.max) {
+      console.error('  screenshots/ holds ' + names.length + ' files, over the max of ' + caps.screenshots.max);
+    }
+    if (names.length < 3) {
+      console.error('  screenshots/ holds ' + names.length + ' files; the bounty needs 3 or 4');
+    }
   }
-  if (!existsSync(join(out, 'game', 'index.html'))) console.error('  game/index.html is missing');
+  if (!existsSync(join(outputDir, 'game', 'index.html'))) {
+    console.error('  game/index.html is missing');
+  }
+}
+
+stageFiles();
+try {
+  const dossier = buildDossier(outputDir, caps);
+  writeFileSync(join(outputDir, 'dossier.json'), dossier);
+  console.log('dossier.json written (' + dossier.length + ' bytes): game/ and screenshots/ handed in.');
+} catch (err) {
+  if (!(err instanceof DossierError)) throw err;
+  explainRefusal(err);
   process.exitCode = 1;
 }
