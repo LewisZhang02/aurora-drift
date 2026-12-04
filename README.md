@@ -1,5 +1,12 @@
 # AURORA DRIFT — Chart the Silent Expanse
 
+[![make.fun · best-space-exploration-game-20261204-1200](https://make.fun/badge/best-space-exploration-game-20261204-1200.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
+[![rank](https://make.fun/badge/best-space-exploration-game-20261204-1200/LewisZhang02/aurora-drift/rank.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
+[![reward](https://make.fun/badge/best-space-exploration-game-20261204-1200/LewisZhang02/aurora-drift/reward.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
+
+Entered in the make.fun bounty ["Make the best space exploration
+game"](https://make.fun/bounty/best-space-exploration-game-20261204-1200).
+
 A complete, original space exploration game built for the make.fun bounty
 "Make the best space exploration game". It plays offline in a desktop
 browser from its own static files: no install, no network request, no
