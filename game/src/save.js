@@ -1,9 +1,11 @@
 // save.js — voyage persistence.
 // While the ship flies, progress is written to localStorage every few
 // seconds; the title screen then offers to resume the same voyage.
-// Everything stored is plain JSON derived from the live game object.
+// Everything stored is plain JSON derived from the live game object:
+// ship, charts, keys, fallen drones, open contracts, recovered codex
+// fragments and the chosen difficulty all survive the reload.
 
-const STORAGE_KEY = 'aurora-drift-save-v1';
+const STORAGE_KEY = 'aurora-drift-save-v2';
 
 // Snapshot the parts of a run that cannot be rebuilt from the seed:
 // ship state, which worlds are charted/visited, keys and drones gone.
@@ -21,6 +23,11 @@ function snapshot(game) {
     deadDrones: game.drones.filter((d) => !d.alive).map((d) => d.id),
     soldOnce: game.soldOnce,
     log: game.log.slice(0, 8),
+    difficulty: game.difficulty,
+    codex: game.codex || [],
+    contracts: game.contracts || [],
+    contractsDone: game.contractsDone || 0,
+    contractSerial: game.contractSerial || 0,
   };
 }
 
@@ -69,4 +76,9 @@ export function applySave(game, save) {
   game.soldOnce = Boolean(save.soldOnce);
   game.log = save.log || [];
   game.chartedCount = game.galaxy.planets.filter((planet) => planet.charted).length;
+  if (save.difficulty) game.difficulty = save.difficulty;
+  game.codex = Array.isArray(save.codex) ? save.codex : [];
+  if (Array.isArray(save.contracts) && save.contracts.length) game.contracts = save.contracts;
+  game.contractsDone = save.contractsDone || 0;
+  game.contractSerial = save.contractSerial || game.contractSerial || 0;
 }

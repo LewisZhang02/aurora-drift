@@ -2,10 +2,13 @@
 // Resource bars, the objective ladder, the cargo manifest, the
 // captain's log, choice dialogs, the station shop and the end
 // screen are all rendered here from game state; this module owns
-// no simulation, it only paints what the state says.
+// no simulation, it only paints what the state says. The dock now
+// quotes each station's own prices with a premium/fair/poor tag and
+// carries the contract board, while the HUD tracks open contracts
+// and the lore codex beside the cargo manifest.
 
 import { UPGRADES, shipStats, cargoUsed } from './ship.js';
-import { PRICES, OBJECTIVES, currentObjective } from './events.js';
+import { PRICES, OBJECTIVES, currentObjective, stationPrice, priceTag, difficultyOf } from './events.js';
 
 const byId = (id) => document.getElementById(id);
 
@@ -64,7 +67,21 @@ export function updateHud(game) {
     'Engine ' + pips(marks.engine) +
     ' · Scanner ' + pips(marks.scanner) +
     ' · Cannon ' + pips(marks.cannon) +
-    '<br>Scan range ' + stats.scanRange + ' · Cargo cap ' + stats.cargoCap;
+    '<br>Scan range ' + stats.scanRange + ' · Cargo cap ' + stats.cargoCap +
+    '<br>Codex ' + (game.codex ? game.codex.length : 0) + '/24 · ' + difficultyOf(game).label +
+    ' · Seed ' + game.galaxy.seed;
+
+  // Open contracts ride under the objective ladder: title, progress
+  // pips and the pay waiting at the end of the work.
+  const contractList = byId('contract-list');
+  if (contractList) {
+    const open = (game.contracts || []).filter((c) => c.accepted && !c.done);
+    contractList.innerHTML = open.length
+      ? open.map((c) => '<li><b>' + c.title + '</b><br>' +
+        '●'.repeat(c.progress) + '○'.repeat(Math.max(0, c.need - c.progress)) +
+        ' ' + c.progress + '/' + c.need + ' · pays ' + c.pay + ' cr</li>').join('')
+      : '<li class="small">No open contracts. Dock at a station to take work.</li>';
+  }
 
   const objective = currentObjective(game);
   byId('objective-text').textContent = objective
@@ -175,9 +192,36 @@ export function renderStation(game, station, actions) {
   byId('station-services').innerHTML =
     tradeRow('Refuel (' + fuelNeed + ' fuel)', fuelNeed, ship.credits >= fuelNeed && fuelNeed > 0, 'refuel', false) +
     tradeRow('Repair hull (' + hullNeed + ' pts)', hullNeed * 2, ship.credits >= hullNeed * 2 && hullNeed > 0, 'repair', false);
+  // Trade quotes this station's own prices: unit rate, market tag,
+  // and the archive base for comparison, so a premium dock reads
+  // as an opportunity and a poor one as a reason to fly on.
   byId('station-trade').innerHTML = Object.keys(PRICES)
-    .map((kind) => tradeRow('Sell ' + kind + ' ×' + ship.cargo[kind], ship.cargo[kind] * PRICES[kind], ship.cargo[kind] > 0, 'sell-' + kind, true))
+    .map((kind) => {
+      const unit = stationPrice(station, kind);
+      const tag = priceTag(station, kind);
+      const label = 'Sell ' + kind + ' ×' + ship.cargo[kind] +
+        ' <span class="small">@ ' + unit + ' cr · ' + tag + '</span>';
+      return tradeRow(label, ship.cargo[kind] * unit, ship.cargo[kind] > 0, 'sell-' + kind, true);
+    })
     .join('');
+
+  // The contract board: three offers, accept up to two open jobs.
+  const board = byId('station-contracts');
+  if (board) {
+    const openCount = (game.contracts || []).filter((c) => c.accepted && !c.done).length;
+    board.innerHTML = (game.contracts || []).map((contract) => {
+      const state = contract.done
+        ? '<span class="price">DONE</span>'
+        : contract.accepted
+          ? '<span class="price">' + contract.progress + '/' + contract.need + '</span>'
+          : '<span class="price">' + contract.pay + ' cr</span>' +
+            '<button data-act="contract-' + contract.id + '"' + (openCount >= 2 ? ' disabled' : '') + '>Accept</button>';
+      return '<div class="row"><span class="grow"><b>' + contract.title + '</b>' +
+        '<br><span class="small">' + contract.detail + ' +' + contract.score + ' score.</span></span>' + state + '</div>';
+    }).join('') + '<p class="small">Open contracts: ' + openCount + '/2. Progress shows in the HUD; pay lands the moment the work is done.</p>';
+  }
+  const line = byId('station-flavor');
+  if (line) line.textContent = station.line || '';
 
   byId('station-upgrades').innerHTML = Object.entries(UPGRADES).map(([key, upgrade]) => {
     const level = ship.upgrades[key];

@@ -3,15 +3,23 @@
 // simulation (ship.js), the painting (render.js), the narration
 // (events.js), the panels (ui.js), sound (audio.js) and saving
 // (save.js). Modes: title, playing, dialog, station, chart,
-// pause, help, end.
+// pause, help, end. The second voyage conducts more instruments:
+// station contracts advance on charts, sales and kills; difficulty
+// scales drone fire and the final ledger; the title screen rolls a
+// fresh Expanse seed on demand; and touch captains fly with a stick
+// and three buttons where keyboard captains use WASD and Space.
 
 import { generateGalaxy, nearestSites, makeRng } from './world.js';
 import {
   newShip, shipStats, stepShip, stepDrones, stepBullets, fireCannon,
-  damageShip, spawnDrones, UPGRADES,
+  damageShip, spawnDrones, UPGRADES, droneLabel,
 } from './ship.js';
 import { makeCamera, followCamera, drawFrame, drawStarChart, makeParticles, burst } from './render.js';
-import { planetLanding, SPACE_EVENTS, currentObjective, objectiveTarget, finalScore, PRICES } from './events.js';
+import {
+  planetLanding, SPACE_EVENTS, currentObjective, objectiveTarget, finalScore,
+  stationPrice, DIFFICULTIES, difficultyOf, makeContractBoard, advanceContracts,
+  acceptContract, refreshContracts,
+} from './events.js';
 import {
   show, hide, showHud, updateHud, addLog, toast, banner, announce,
   openDialog, closeDialog, renderStation, renderEnd,
@@ -28,8 +36,13 @@ const SEED = Number(params.get('seed') || 20261204);
 
 let game = null;
 let mode = 'title';
+let chosenDifficulty = 'cartographer';
+let nextSeed = SEED;
 const heldKeys = new Set();
 const mouse = { x: 0, y: 0, down: false };
+// Touch flight: stick vector plus held SCAN/FIRE flags, merged into
+// the same input the keyboard produces so simulation never branches.
+const touch = { active: false, ax: 0, ay: 0, scan: false, fire: false };
 let lastFrameAt = performance.now();
 let eventTimer = 55;
 let hunterTimer = 100;
@@ -47,6 +60,7 @@ function buildGame(seed) {
   cam.h = canvas.height;
   cam.x = ship.x - cam.w / 2;
   cam.y = ship.y - cam.h / 2;
+  const rng = makeRng(seed ^ 0x9e3779b9);
   return {
     galaxy,
     ship,
@@ -63,7 +77,12 @@ function buildGame(seed) {
     frozenCamera: false,
     finished: false,
     won: false,
-    rng: makeRng(seed ^ 0x9e3779b9),
+    difficulty: chosenDifficulty,
+    codex: [],
+    contracts: makeContractBoard(rng, 1, 0),
+    contractsDone: 0,
+    contractSerial: 3,
+    rng,
   };
 }
 
@@ -85,7 +104,11 @@ function totalScore(g) {
 
 function startRun(seed, save) {
   game = buildGame(seed);
-  if (save) applySave(game, save);
+  if (save) {
+    applySave(game, save);
+  } else {
+    game.ship.credits = difficultyOf(game).startCredits;
+  }
   hide('screen-title');
   hide('screen-how');
   hide('screen-end');
@@ -119,12 +142,26 @@ function endRun(won, reason) {
   announce(won ? 'Mission complete. The Beacon burns again.' : 'Mission lost.');
 }
 
+// One deed, checked against every open contract. Completions pay
+// at once and refill the board, so the next dock always has work.
+function deed(kind) {
+  const completed = advanceContracts(game, kind);
+  for (const contract of completed) {
+    addLog(game, '<b>Contract complete:</b> ' + contract.title + ' — +' + contract.pay + ' credits, +' + contract.score + ' score.', 'gold');
+    toast('Contract complete! +' + contract.pay + ' credits', 3200);
+    sfx('contract');
+  }
+  if (completed.length) refreshContracts(game);
+}
+
 // Apply hull damage with its feedback: sparks, sound, log, alarm,
 // and the slow fuse to the defeat screen when the hull gives out.
+// Difficulty scales every incoming hit before the shield sees it.
 function hurt(amount, source) {
   const ship = game.ship;
   const hullBefore = ship.hull;
-  const died = damageShip(ship, amount);
+  const scaled = Math.max(1, Math.round(amount * difficultyOf(game).dmgMul));
+  const died = damageShip(ship, amount > 0 ? scaled : 0);
   burst(game.particles, ship.x, ship.y, '#ff6b7a', 10, 120, 0.6, 3);
   sfx('hit');
   if (ship.hull < hullBefore) {
@@ -139,10 +176,11 @@ function hurt(amount, source) {
   }
 }
 
-// Holding Space sweeps the nearest uncharted world inside scan range.
+// Holding Space (or the touch SCAN button) sweeps the nearest
+// uncharted world inside scan range.
 function scanStep(dt) {
   const ship = game.ship;
-  if (!heldKeys.has(' ')) return;
+  if (!heldKeys.has(' ') && !touch.scan) return;
   const stats = shipStats(ship);
   let target = null;
   let targetDist = Infinity;
@@ -165,6 +203,7 @@ function scanStep(dt) {
     banner('WORLD CHARTED: ' + target.name.toUpperCase(), 2400);
     addLog(game, 'Charted <b>' + target.name + '</b> (' + game.chartedCount + '/18). +100 score. Press E nearby to land.', 'good');
     announce(target.name + ' charted.');
+    deed('chart');
   } else if (Math.random() < dt * 0.8) {
     sfx('scan');
   }
@@ -201,14 +240,15 @@ function openLanding(planet) {
   mode = 'dialog';
   brakeShip();
   openDialog(planetLanding(planet), (choice) => {
-    const text = choice.outcome(game.ship, game.rng);
+    const codexBefore = game.codex.length;
+    const text = choice.outcome(game.ship, game.rng, game);
     planet.visited++;
     game.ship.landings++;
     closeDialog();
     mode = 'playing';
     addLog(game, '<b>' + planet.name + '</b>: ' + text, choice.id === 'leave' ? '' : 'good');
     toast(text, 3400);
-    sfx(choice.id === 'leave' ? 'click' : 'pickup');
+    sfx(game.codex.length > codexBefore ? 'lore' : choice.id === 'leave' ? 'click' : 'pickup');
     if (game.ship.hull <= 0) hurt(0, 'the expedition');
     saveGame(game);
   });
@@ -244,12 +284,20 @@ function stationAction(act) {
     addLog(game, 'Hull repaired to ' + Math.round(ship.hull) + '.', 'good');
   } else if (act.startsWith('sell-')) {
     const kind = act.slice(5);
-    const gain = ship.cargo[kind] * PRICES[kind];
+    const units = ship.cargo[kind];
+    const unit = stationPrice(game.dockedAt, kind);
+    const gain = units * unit;
     ship.credits += gain;
     ship.cargo[kind] = 0;
     game.soldOnce = true;
     sfx('credits');
-    addLog(game, 'Sold ' + kind + ' for ' + gain + ' credits.', 'gold');
+    addLog(game, 'Sold ' + units + ' ' + kind + ' at ' + unit + ' cr for ' + gain + ' credits.', 'gold');
+    for (let i = 0; i < units; i++) deed('sell:' + kind);
+  } else if (act.startsWith('contract-')) {
+    const verdict = acceptContract(game, act.slice('contract-'.length));
+    toast(verdict, 3200);
+    addLog(game, verdict, 'gold');
+    sfx('click');
   } else if (act.startsWith('buy-')) {
     const key = act.slice(4);
     const level = ship.upgrades[key];
@@ -278,8 +326,10 @@ function enterAnomaly(anomaly) {
   }
   const guards = game.drones.filter((drone) => drone.homeAnomaly === anomaly.id && drone.alive);
   if (guards.length > 0) {
-    toast(guards.length + ' guardian drone(s) defend ' + anomaly.name + ' — destroy them with F / click!', 3200);
-    sfx('alarm');
+    const warden = guards.find((drone) => drone.kind === 'warden');
+    toast(guards.length + ' guardian drone(s) defend ' + anomaly.name + ' — destroy them with F / click!' +
+      (warden ? ' The WARDEN holds the centre: burst fire, thick hull.' : ''), 3600);
+    sfx(warden ? 'warden' : 'alarm');
     return;
   }
   anomaly.keyTaken = true;
@@ -318,7 +368,7 @@ function fireSpaceEvent() {
   brakeShip();
   sfx('scan');
   openDialog(event, (choice) => {
-    const text = choice.outcome(game.ship, game.rng);
+    const text = choice.outcome(game.ship, game.rng, game);
     closeDialog();
     mode = 'playing';
     addLog(game, '<b>' + event.title + '</b>: ' + text, 'gold');
@@ -375,25 +425,30 @@ function rescueCheck() {
   });
 }
 
-// Once six worlds are charted, lone hunters start shadowing the ship.
+// Once the chart deepens, lone hunters start shadowing the ship.
+// Difficulty sets how early they come; deep charts draw tougher ones.
 function hunterCheck(dt) {
   hunterTimer -= dt;
-  if (hunterTimer > 0 || game.chartedCount < 6) return;
+  if (hunterTimer > 0 || game.chartedCount < difficultyOf(game).hunterAt) return;
   hunterTimer = 95 + game.rng() * 40;
   const huntersAlive = game.drones.filter((drone) => drone.alive && !drone.homeAnomaly).length;
   if (huntersAlive >= 2) return;
   const ship = game.ship;
   const angle = game.rng() * Math.PI * 2;
+  const hp = game.chartedCount >= 12 ? 6 : 4;
   game.drones.push({
     id: 1000 + Math.floor(game.rng() * 100000),
+    kind: 'guardian',
     homeAnomaly: null,
     x: ship.x + Math.cos(angle) * 520,
     y: ship.y + Math.sin(angle) * 520,
     vx: 0,
     vy: 0,
-    hp: 4,
+    hp,
+    maxHp: hp,
     angle: 0,
     fireTimer: 1.4,
+    strafeDir: 1,
     alive: true,
   });
   addLog(game, 'A hunter drone has picked up our trail. Weapons free (F).', 'bad');
@@ -417,14 +472,16 @@ function stepGame(dt) {
   const ship = game.ship;
   game.time += dt;
   const input = {
-    ax: (heldKeys.has('d') || heldKeys.has('arrowright') ? 1 : 0) - (heldKeys.has('a') || heldKeys.has('arrowleft') ? 1 : 0),
-    ay: (heldKeys.has('s') || heldKeys.has('arrowdown') ? 1 : 0) - (heldKeys.has('w') || heldKeys.has('arrowup') ? 1 : 0),
-    boost: heldKeys.has('shift'),
-    scan: heldKeys.has(' '),
+    ax: (heldKeys.has('d') || heldKeys.has('arrowright') ? 1 : 0) - (heldKeys.has('a') || heldKeys.has('arrowleft') ? 1 : 0) + touch.ax,
+    ay: (heldKeys.has('s') || heldKeys.has('arrowdown') ? 1 : 0) - (heldKeys.has('w') || heldKeys.has('arrowup') ? 1 : 0) + touch.ay,
+    boost: heldKeys.has('shift') || Math.hypot(touch.ax, touch.ay) > 0.92,
+    scan: heldKeys.has(' ') || touch.scan,
   };
   const length = Math.hypot(input.ax, input.ay) || 1;
-  input.ax /= length;
-  input.ay /= length;
+  if (length > 1) {
+    input.ax /= length;
+    input.ay /= length;
+  }
 
   for (const event of stepShip(ship, input, dt, game.galaxy)) {
     if (event.type === 'damage') hurt(event.amount, event.source);
@@ -435,7 +492,7 @@ function stepGame(dt) {
   }
   setEngineLevel(ship.thrusting ? (ship.boosting ? 1 : 0.55) : 0.12);
 
-  if ((heldKeys.has('f') || mouse.down) && !ship.dead) {
+  if ((heldKeys.has('f') || mouse.down || touch.fire) && !ship.dead) {
     const aimX = mouse.x + game.cam.x;
     const aimY = mouse.y + game.cam.y;
     if (fireCannon(ship, aimX, aimY, game.bullets)) sfx('fire');
@@ -448,7 +505,11 @@ function stepGame(dt) {
     if (event.type === 'drone-hit') {
       burst(game.particles, event.x, event.y, event.killed ? '#ffb35c' : '#ff6b7a', event.killed ? 30 : 8, 140, 0.7, 3);
       sfx(event.killed ? 'explosion' : 'hit');
-      if (event.killed) addLog(game, 'Drone destroyed. +60 score (' + ship.kills + ' total).', 'good');
+      if (event.killed) {
+        const label = event.drone ? droneLabel(event.drone) : 'Drone';
+        addLog(game, label + ' destroyed. +60 score (' + ship.kills + ' total).', 'good');
+        deed('kill');
+      }
     }
   }
   for (const rock of game.galaxy.asteroids) {
@@ -538,7 +599,9 @@ window.addEventListener('keydown', (event) => {
       mode = 'pause';
       document.getElementById('pause-stats').textContent =
         'Score ' + totalScore(game) + ' · Worlds ' + game.chartedCount + '/18 · Star Keys ' +
-        game.ship.keys + '/3 · Time ' + Math.floor(game.time / 60) + ' min';
+        game.ship.keys + '/3 · Codex ' + game.codex.length + '/24 · Contracts ' + game.contractsDone +
+        ' · ' + difficultyOf(game).label + ' · Seed ' + game.galaxy.seed +
+        ' · Time ' + Math.floor(game.time / 60) + ' min';
       show('screen-pause');
     }
     if (key === 'h') {
@@ -577,16 +640,144 @@ window.addEventListener('mouseup', () => {
   mouse.down = false;
 });
 
+// ---- touch flight controls ----
+// A left thumb-stick plus SCAN / ACT / FIRE buttons, shown only
+// where a coarse pointer or a real touch shows up. The stick writes
+// the same ax/ay the keys write; dragging on the sky aims the cannon
+// exactly where a mouse would.
+(function wireTouch() {
+  const box = document.getElementById('touch-controls');
+  const stick = document.getElementById('touch-stick');
+  const knob = document.getElementById('touch-knob');
+  if (!box || !stick || !knob) return;
+  const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  const reveal = () => {
+    touch.active = true;
+    box.classList.remove('hidden');
+  };
+  if (coarse) reveal();
+  window.addEventListener('touchstart', reveal, { once: true, passive: true });
+
+  let stickPointer = null;
+  const setStick = (event) => {
+    const rect = stick.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    let dx = (event.clientX - cx) / (rect.width / 2);
+    let dy = (event.clientY - cy) / (rect.height / 2);
+    const len = Math.hypot(dx, dy);
+    if (len > 1) {
+      dx /= len;
+      dy /= len;
+    }
+    if (len < 0.18) {
+      dx = 0;
+      dy = 0;
+    }
+    touch.ax = dx;
+    touch.ay = dy;
+    knob.style.transform = 'translate(calc(-50% + ' + dx * 34 + 'px), calc(-50% + ' + dy * 34 + 'px))';
+  };
+  stick.addEventListener('pointerdown', (event) => {
+    initAudio();
+    stickPointer = event.pointerId;
+    stick.setPointerCapture(event.pointerId);
+    setStick(event);
+    event.preventDefault();
+  });
+  stick.addEventListener('pointermove', (event) => {
+    if (event.pointerId === stickPointer) setStick(event);
+  });
+  const releaseStick = (event) => {
+    if (event.pointerId !== stickPointer) return;
+    stickPointer = null;
+    touch.ax = 0;
+    touch.ay = 0;
+    knob.style.transform = 'translate(-50%, -50%)';
+  };
+  stick.addEventListener('pointerup', releaseStick);
+  stick.addEventListener('pointercancel', releaseStick);
+
+  const hold = (id, on, off) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('pointerdown', (event) => {
+      initAudio();
+      el.classList.add('held');
+      on();
+      event.preventDefault();
+    });
+    const end = () => {
+      el.classList.remove('held');
+      off();
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('pointerleave', end);
+  };
+  hold('touch-scan', () => { touch.scan = true; }, () => { touch.scan = false; });
+  hold('touch-fire', () => { touch.fire = true; }, () => { touch.fire = false; });
+  const act = document.getElementById('touch-act');
+  if (act) {
+    act.addEventListener('pointerdown', (event) => {
+      initAudio();
+      event.preventDefault();
+      if (!game) return;
+      if (mode === 'playing') interact();
+      else if (mode === 'station') {
+        mode = 'playing';
+        hide('screen-station');
+        game.dockedAt = null;
+      } else if (mode === 'chart') {
+        mode = 'playing';
+        hide('screen-chart');
+      }
+    });
+  }
+  canvas.addEventListener('pointermove', (event) => {
+    if (event.pointerType === 'touch') {
+      mouse.x = event.clientX;
+      mouse.y = event.clientY;
+    }
+  });
+})();
+
 // ---- buttons ----
 function onClick(id, handler) {
   document.getElementById(id).addEventListener('click', handler);
 }
 
+function rollNextSeed() {
+  nextSeed = 100000 + Math.floor(Math.random() * 899999999);
+  const line = document.getElementById('seed-line');
+  if (line) line.textContent = 'Expanse seed ' + nextSeed;
+  return nextSeed;
+}
+
+for (const id of Object.keys(DIFFICULTIES)) {
+  onClick('diff-' + id, () => {
+    chosenDifficulty = id;
+    for (const other of Object.keys(DIFFICULTIES)) {
+      document.getElementById('diff-' + other).classList.toggle('selected', other === id);
+    }
+    document.getElementById('diff-note').textContent = DIFFICULTIES[id].note;
+    initAudio();
+    sfx('click');
+  });
+}
+
+onClick('btn-seed', () => {
+  initAudio();
+  sfx('click');
+  rollNextSeed();
+});
+
 onClick('btn-start', () => {
   initAudio();
   sfx('click');
   clearSave();
-  startRun(SEED + Math.floor(Math.random() * 100000));
+  startRun(nextSeed);
+  rollNextSeed();
 });
 onClick('btn-continue', () => {
   initAudio();
@@ -624,7 +815,7 @@ onClick('btn-resume', () => {
 });
 onClick('btn-restart', () => {
   clearSave();
-  startRun(SEED + Math.floor(Math.random() * 100000));
+  startRun(rollNextSeed());
 });
 onClick('btn-quit-title', () => {
   hide('screen-pause');
@@ -634,7 +825,7 @@ onClick('btn-quit-title', () => {
   refreshContinue();
 });
 onClick('btn-again', () => {
-  startRun(SEED + Math.floor(Math.random() * 100000));
+  startRun(rollNextSeed());
 });
 onClick('btn-end-title', () => {
   hide('screen-end');
@@ -676,6 +867,10 @@ game = buildGame(SEED);
   game.ship.thrusting = true;
 })();
 refreshContinue();
+{
+  const line = document.getElementById('seed-line');
+  if (line) line.textContent = 'Expanse seed ' + nextSeed;
+}
 requestAnimationFrame(frame);
 
 // Screenshot staging: jump straight into the arranged scene.
@@ -687,6 +882,11 @@ if (SHOT && SHOT !== 'title') {
     mode = 'station';
     renderStation(game, game.dockedAt, stationAction);
     show('screen-station');
+  }
+  if (SHOT === 'chart') {
+    mode = 'chart';
+    drawStarChart(document.getElementById('chart-canvas').getContext('2d'), game.galaxy, game.ship);
+    show('screen-chart');
   }
   if (SHOT === 'victory') {
     mode = 'end';

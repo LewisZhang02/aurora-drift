@@ -1,7 +1,10 @@
 // audio.js — every sound in Aurora Drift is synthesized on the fly.
 // A WebAudio graph holds a quiet ambient pad, an engine voice whose
 // pitch follows thrust, and one-shot blips for scans, hits and chimes.
-// There are no audio assets and nothing is fetched.
+// There are no audio assets and nothing is fetched. New work gets new
+// voices: a coin-bright arpeggio when a contract pays out, and a low
+// bell with a shimmering tail when a lore fragment joins the codex —
+// the two sounds a captain learns to listen for mid-voyage.
 
 let audioCtx = null;
 let masterGain = null;
@@ -146,6 +149,24 @@ export function sfx(name) {
       tone(523, 0.12, 'triangle', 0.15);
       later(() => tone(659, 0.12, 'triangle', 0.15), 80);
       later(() => tone(784, 0.22, 'triangle', 0.16), 160);
+      break;
+    case 'contract':
+      // Payday: three bright coins climbing, then a settled fourth.
+      tone(880, 0.1, 'square', 0.08);
+      later(() => tone(1108, 0.1, 'square', 0.08), 70);
+      later(() => tone(1318, 0.12, 'square', 0.08), 140);
+      later(() => tone(1760, 0.3, 'triangle', 0.14), 215);
+      break;
+    case 'lore':
+      // A codex fragment: low bell, fifth above, long shimmer.
+      tone(262, 0.55, 'sine', 0.16);
+      later(() => tone(392, 0.5, 'sine', 0.12), 90);
+      later(() => tone(1046, 0.7, 'sine', 0.07, 1568), 200);
+      break;
+    case 'warden':
+      // The warden announces itself: a descending warning growl.
+      tone(196, 0.3, 'sawtooth', 0.13, 98);
+      later(() => tone(147, 0.35, 'sawtooth', 0.12, 73), 150);
       break;
     case 'key':
       tone(784, 0.2, 'sine', 0.17);

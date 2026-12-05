@@ -2,7 +2,11 @@
 // Flight physics, the seven upgrade tracks, guardian drones and
 // cannon fire live here as pure simulation: no canvas, no DOM.
 // Callers receive small event objects and turn them into log lines,
-// sounds and particle bursts.
+// sounds and particle bursts. The drone wing has grown teeth since
+// the first voyage: fast strikers strafe the second anomaly, and a
+// heavy warden — burst fire, thick hull, a wider silhouette — holds
+// the third, so each Star Key asks a different question of the
+// cannon and the shield.
 
 import { WORLD_W, WORLD_H } from './world.js';
 
@@ -156,27 +160,57 @@ export function damageShip(ship, amount) {
 // ---- Guardian drones ----
 
 // One ring of guards per anomaly, tougher where the guard is larger.
+// The second anomaly fields a striker — quick, fragile, always
+// strafing sideways. The third is held by a warden: slow, armoured,
+// firing three-bolt bursts, worth a fat score bonus when it falls.
 export function spawnDrones(galaxy) {
   const drones = [];
   let nextId = 0;
-  for (const anomaly of galaxy.anomalies) {
+  galaxy.anomalies.forEach((anomaly, anomalyIndex) => {
     for (let i = 0; i < anomaly.guard; i++) {
       const angle = (i / anomaly.guard) * Math.PI * 2;
+      let kind = 'guardian';
+      let hp = 3 + anomaly.guard;
+      if (anomalyIndex === 1 && i === 0) {
+        kind = 'striker';
+        hp = 4;
+      }
+      if (anomalyIndex === 2 && i === 0) {
+        kind = 'warden';
+        hp = 14;
+      }
       drones.push({
         id: nextId++,
+        kind,
         homeAnomaly: anomaly.id,
         x: anomaly.x + Math.cos(angle) * 130,
         y: anomaly.y + Math.sin(angle) * 130,
         vx: 0,
         vy: 0,
-        hp: 3 + anomaly.guard,
+        hp,
+        maxHp: hp,
         angle: 0,
         fireTimer: 1 + i * 0.4,
+        strafeDir: i % 2 === 0 ? 1 : -1,
         alive: true,
       });
     }
-  }
+  });
   return drones;
+}
+
+// How wide a drone is to incoming fire, and what its wreck is worth
+// beyond the flat per-kill tally.
+export function droneRadius(drone) {
+  return drone.kind === 'warden' ? 27 : drone.kind === 'striker' ? 15 : 18;
+}
+
+export function droneBonus(drone) {
+  return drone.kind === 'warden' ? 150 : drone.kind === 'striker' ? 40 : 0;
+}
+
+export function droneLabel(drone) {
+  return drone.kind === 'warden' ? 'Warden' : drone.kind === 'striker' ? 'Striker' : 'Drone';
 }
 
 // Drones wake inside 560 units: close to a standoff ring, strafe,
@@ -192,20 +226,45 @@ export function stepDrones(drones, ship, dt, bullets) {
     if (dist < 560 && !ship.dead) {
       const radial = dist > 210 ? 1 : dist < 140 ? -0.7 : 0.15;
       const reach = Math.max(1, dist);
-      drone.vx += (dx / reach) * 190 * radial * dt;
-      drone.vy += (dy / reach) * 190 * radial * dt;
+      const thrust = drone.kind === 'warden' ? 120 : drone.kind === 'striker' ? 260 : 190;
+      drone.vx += (dx / reach) * thrust * radial * dt;
+      drone.vy += (dy / reach) * thrust * radial * dt;
+      // Strikers never fly straight: a constant sideways strafe makes
+      // leading them a skill, and flips when they cross the ship.
+      if (drone.kind === 'striker') {
+        drone.vx += (-dy / reach) * 150 * (drone.strafeDir || 1) * dt;
+        drone.vy += (dx / reach) * 150 * (drone.strafeDir || 1) * dt;
+        if (dist < 170) drone.strafeDir = -(drone.strafeDir || 1);
+      }
       drone.fireTimer -= dt;
       if (drone.fireTimer <= 0 && dist < 430) {
-        drone.fireTimer = 1.15 + Math.random() * 0.5;
-        bullets.push({
-          x: drone.x,
-          y: drone.y,
-          vx: (dx / dist) * 330,
-          vy: (dy / dist) * 330,
-          hostile: true,
-          life: 1.6,
-          dmg: 6,
-        });
+        if (drone.kind === 'warden') {
+          // Three-bolt fan: dodge the spread or eat the middle bolt.
+          drone.fireTimer = 1.9 + Math.random() * 0.5;
+          const base = Math.atan2(dy, dx);
+          for (const spread of [-0.16, 0, 0.16]) {
+            bullets.push({
+              x: drone.x,
+              y: drone.y,
+              vx: Math.cos(base + spread) * 300,
+              vy: Math.sin(base + spread) * 300,
+              hostile: true,
+              life: 1.7,
+              dmg: 5,
+            });
+          }
+        } else {
+          drone.fireTimer = (drone.kind === 'striker' ? 0.85 : 1.15) + Math.random() * 0.5;
+          bullets.push({
+            x: drone.x,
+            y: drone.y,
+            vx: (dx / dist) * 330,
+            vy: (dy / dist) * 330,
+            hostile: true,
+            life: 1.6,
+            dmg: 6,
+          });
+        }
         events.push({ type: 'drone-fire', x: drone.x, y: drone.y });
       }
     } else {
@@ -214,9 +273,10 @@ export function stepDrones(drones, ship, dt, bullets) {
       drone.vy *= settle;
     }
     const droneSpeed = Math.hypot(drone.vx, drone.vy);
-    if (droneSpeed > 215) {
-      drone.vx *= 215 / droneSpeed;
-      drone.vy *= 215 / droneSpeed;
+    const speedCap = drone.kind === 'warden' ? 130 : drone.kind === 'striker' ? 280 : 215;
+    if (droneSpeed > speedCap) {
+      drone.vx *= speedCap / droneSpeed;
+      drone.vy *= speedCap / droneSpeed;
     }
     drone.x += drone.vx * dt;
     drone.y += drone.vy * dt;
@@ -246,13 +306,14 @@ export function stepBullets(bullets, ship, drones, dt) {
       }
     } else if (!spent) {
       for (const drone of drones) {
-        if (drone.alive && Math.hypot(bolt.x - drone.x, bolt.y - drone.y) < 18) {
+        if (drone.alive && Math.hypot(bolt.x - drone.x, bolt.y - drone.y) < droneRadius(drone)) {
           drone.hp -= bolt.dmg;
           const killed = drone.hp <= 0;
           events.push({ type: 'drone-hit', x: drone.x, y: drone.y, killed, drone });
           if (killed) {
             drone.alive = false;
             ship.kills++;
+            ship.score += droneBonus(drone);
           }
           spent = true;
           break;

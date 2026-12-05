@@ -2,7 +2,10 @@
 // The same seed always lays out the same galaxy: home port in the
 // south-west, the dark Beacon in the north-east, and between them
 // eighteen worlds, three more stations, three guarded anomalies,
-// asteroid belts, nebulae and a three-layer starfield.
+// asteroid belts, nebulae and a three-layer starfield. Each station
+// also rolls its own trade prices from the seed, so a cargo run that
+// is break-even at Port Lumen can pay a premium two lanes away — the
+// star chart is a market map as well as a star map.
 
 export const WORLD_W = 4600;
 export const WORLD_H = 3200;
@@ -95,11 +98,30 @@ export function generateGalaxy(seed) {
   }
 
   // Port Lumen is home; three sister stations anchor the trade lanes.
+  // Every station prices cargo its own way: a seeded multiplier per
+  // good (0.8x-1.5x) plus a one-line character the dock screen quotes,
+  // so where you sell matters as much as what you gathered.
   const stationNames = ['Port Lumen', 'Kestrel Dock', 'Hollow Anchor', 'Farlight Depot'];
-  const stations = [{ id: 's0', name: stationNames[0], x: home.x, y: home.y, home: true }];
+  const stationLines = [
+    'Home port. Honest prices, warm lights, the archive next door.',
+    'Ore buyers and loud dock crews. Metal fetches a premium here.',
+    'A quiet anchorage in the dark. Ice and salvage keep it alive.',
+    'The far depot. Relic hunters drink here and pay like it.',
+  ];
+  const rollPrices = () => {
+    const mul = () => Math.round((0.8 + rng() * 0.7) * 100) / 100;
+    return { ore: mul(), ice: mul(), tech: mul(), relic: mul() };
+  };
+  const stations = [{
+    id: 's0', name: stationNames[0], x: home.x, y: home.y, home: true,
+    prices: { ore: 1, ice: 1, tech: 1, relic: 1 }, line: stationLines[0],
+  }];
   for (let i = 1; i < 4; i++) {
     const spot = scatter(rng, placed, 700, { x0: 500, y0: 420, w: WORLD_W - 1000, h: WORLD_H - 840 });
-    const station = { id: 's' + i, name: stationNames[i], x: spot.x, y: spot.y, home: false };
+    const station = {
+      id: 's' + i, name: stationNames[i], x: spot.x, y: spot.y, home: false,
+      prices: rollPrices(), line: stationLines[i],
+    };
     stations.push(station);
     placed.push(station);
   }

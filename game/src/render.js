@@ -2,7 +2,11 @@
 // A still frame has to tell the story at a glance, so the drawing
 // favors bright subjects, labeled destinations and visible effects:
 // parallax stars, glowing worlds, scan rings, tracer fire, a
-// minimap and an arrow toward the current objective.
+// minimap and an arrow toward the current objective. Worlds now
+// wear their kind on their faces — lava cracks, ice fractures,
+// crystal sparkle, drowned streets — nebulae layer three deep, the
+// warden looms larger than its wingmates, and a lit Beacon throws
+// visible lanes of light back down the chart it saved.
 
 import { PLANET_KINDS, WORLD_W, WORLD_H, makeRng } from './world.js';
 
@@ -112,12 +116,24 @@ function paintNebulae(ctx, cam, galaxy) {
     const x = cloud.x - cam.x;
     const y = cloud.y - cam.y;
     if (!onScreen(cam, x, y, cloud.r)) continue;
+    // Three offset layers give the cloud depth: a broad wash, a
+    // brighter heart, and a small hot core the eye can rest on.
     ctx.fillStyle = radial(ctx, x, y, 0, cloud.r, [
-      [0, cloud.hue + '38'],
-      [0.6, cloud.hue + '18'],
+      [0, cloud.hue + '30'],
+      [0.6, cloud.hue + '16'],
       [1, cloud.hue + '00'],
     ]);
     disc(ctx, x, y, cloud.r);
+    ctx.fillStyle = radial(ctx, x - cloud.r * 0.22, y + cloud.r * 0.14, 0, cloud.r * 0.62, [
+      [0, cloud.hue + '42'],
+      [1, cloud.hue + '00'],
+    ]);
+    disc(ctx, x - cloud.r * 0.22, y + cloud.r * 0.14, cloud.r * 0.62);
+    ctx.fillStyle = radial(ctx, x + cloud.r * 0.18, y - cloud.r * 0.1, 0, cloud.r * 0.3, [
+      [0, '#ffffff26'],
+      [1, cloud.hue + '00'],
+    ]);
+    disc(ctx, x + cloud.r * 0.18, y - cloud.r * 0.1, cloud.r * 0.3);
   }
 }
 
@@ -136,20 +152,95 @@ function paintRingHalf(ctx, x, y, r, front) {
 
 function paintPlanetSurface(ctx, x, y, planet) {
   const rng = makeRng(planet.seed);
+  const r = planet.r;
   ctx.save();
   ctx.beginPath();
-  ctx.arc(x, y, planet.r, 0, Math.PI * 2);
+  ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.clip();
   ctx.globalAlpha = 0.22;
   for (let band = 0; band < 5; band++) {
     ctx.fillStyle = band % 2 ? '#ffffff' : '#0a1a33';
-    const top = y - planet.r + (band + rng() * 0.7) * ((planet.r * 2) / 5);
-    ctx.fillRect(x - planet.r, top, planet.r * 2, 4 + rng() * 7);
+    const top = y - r + (band + rng() * 0.7) * ((r * 2) / 5);
+    ctx.fillRect(x - r, top, r * 2, 4 + rng() * 7);
   }
   ctx.globalAlpha = 0.3;
   ctx.fillStyle = '#0a1a33';
   for (let crater = 0; crater < 7; crater++) {
-    disc(ctx, x + (rng() - 0.5) * planet.r * 1.4, y + (rng() - 0.5) * planet.r * 1.4, 2 + rng() * 5);
+    disc(ctx, x + (rng() - 0.5) * r * 1.4, y + (rng() - 0.5) * r * 1.4, 2 + rng() * 5);
+  }
+  // Each kind signs its face differently, so a captain learns the
+  // chart by sight: green continents, lava seams, ice fractures,
+  // dune arcs, wave lines, ruin grids, crystal glints, storm bands.
+  ctx.globalAlpha = 0.55;
+  if (planet.kind === 'terran') {
+    ctx.fillStyle = '#37d67a';
+    for (let i = 0; i < 4; i++) disc(ctx, x + (rng() - 0.5) * r * 1.2, y + (rng() - 0.5) * r * 1.2, 5 + rng() * 9);
+  } else if (planet.kind === 'volcanic') {
+    ctx.strokeStyle = '#ffb35c';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      let px = x + (rng() - 0.5) * r;
+      let py = y + (rng() - 0.5) * r;
+      ctx.moveTo(px, py);
+      for (let seg = 0; seg < 3; seg++) {
+        px += (rng() - 0.5) * r * 0.7;
+        py += (rng() - 0.5) * r * 0.7;
+        ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+  } else if (planet.kind === 'ice') {
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i < 5; i++) {
+      ctx.beginPath();
+      ctx.moveTo(x + (rng() - 0.5) * r * 1.4, y + (rng() - 0.5) * r * 1.4);
+      ctx.lineTo(x + (rng() - 0.5) * r * 1.4, y + (rng() - 0.5) * r * 1.4);
+      ctx.stroke();
+    }
+  } else if (planet.kind === 'desert') {
+    ctx.strokeStyle = '#ffe3a3';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      ctx.arc(x + (rng() - 0.5) * r, y + (rng() - 0.5) * r, 8 + rng() * 14, rng() * 3, rng() * 3 + 2);
+      ctx.stroke();
+    }
+  } else if (planet.kind === 'ocean') {
+    ctx.strokeStyle = '#b3fff2';
+    ctx.lineWidth = 1.8;
+    for (let i = 0; i < 4; i++) {
+      const wy = y + (rng() - 0.5) * r * 1.3;
+      ctx.beginPath();
+      ctx.moveTo(x - r * 0.7, wy);
+      ctx.quadraticCurveTo(x, wy - 6, x + r * 0.7, wy);
+      ctx.stroke();
+    }
+  } else if (planet.kind === 'ruins') {
+    ctx.fillStyle = '#e8ddff';
+    for (let i = 0; i < 9; i++) {
+      ctx.fillRect(x + (rng() - 0.5) * r * 1.3, y + (rng() - 0.5) * r * 1.3, 3.5, 3.5);
+    }
+  } else if (planet.kind === 'crystal') {
+    ctx.fillStyle = '#ffffff';
+    for (let i = 0; i < 10; i++) {
+      const sx = x + (rng() - 0.5) * r * 1.4;
+      const sy = y + (rng() - 0.5) * r * 1.4;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - 4);
+      ctx.lineTo(sx + 2.4, sy);
+      ctx.lineTo(sx, sy + 4);
+      ctx.lineTo(sx - 2.4, sy);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else if (planet.kind === 'gas') {
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = '#ffffff';
+    disc(ctx, x + r * 0.25, y + r * 0.15, r * 0.22);
+    ctx.fillStyle = '#ff9ff3';
+    disc(ctx, x - r * 0.3, y - r * 0.2, r * 0.16);
   }
   ctx.restore();
   ctx.globalAlpha = 1;
@@ -254,14 +345,54 @@ function paintAnomaly(ctx, cam, anomaly, time) {
   ctx.shadowColor = '#c39bff';
   ctx.shadowBlur = anomaly.keyTaken ? 0 : 16;
   disc(ctx, 0, 0, 7);
+  ctx.shadowBlur = 0;
+  // Orbiting shards: broken pieces of whatever the anomaly was,
+  // still circling the key they guard.
+  if (!anomaly.keyTaken) {
+    ctx.fillStyle = '#c39bff';
+    for (let shard = 0; shard < 5; shard++) {
+      const angle = time * 0.9 + (shard / 5) * Math.PI * 2;
+      const sx = Math.cos(angle) * 52;
+      const sy = Math.sin(angle) * 52;
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(angle + time);
+      ctx.beginPath();
+      ctx.moveTo(6, 0);
+      ctx.lineTo(-4, 3.4);
+      ctx.lineTo(-4, -3.4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.strokeStyle = 'rgba(195,155,255,' + (0.25 + 0.2 * Math.sin(time * 2.4)) + ')';
+    ctx.lineWidth = 2;
+    ring(ctx, 0, 0, 52, 0, Math.PI * 2);
+  }
   ctx.restore();
   label(ctx, anomaly.keyTaken ? anomaly.name + ' (key taken)' : anomaly.name + ' — STAR KEY',
     x, y - 58, '700 14px "Segoe UI", system-ui, sans-serif', anomaly.keyTaken ? '#9db4d8' : '#e8ddff');
 }
 
-function paintBeacon(ctx, cam, beacon, time) {
+function paintBeacon(ctx, cam, beacon, time, galaxy) {
   const x = beacon.x - cam.x;
   const y = beacon.y - cam.y;
+  // A lit Beacon reaches down its lanes: faint lines of light to
+  // every charted world, drawn even when the Beacon itself is just
+  // off-frame, so the victory moment fills the whole sky.
+  if (beacon.lit && galaxy) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(94,231,255,0.16)';
+    ctx.lineWidth = 2;
+    for (const planet of galaxy.planets) {
+      if (!planet.charted) continue;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(planet.x - cam.x, planet.y - cam.y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   if (!onScreen(cam, x, y, 200)) return;
   const pulse = 0.5 + 0.5 * Math.sin(time * 2);
   ctx.save();
@@ -329,13 +460,15 @@ function paintDrone(ctx, cam, drone, time) {
   const x = drone.x - cam.x;
   const y = drone.y - cam.y;
   if (!onScreen(cam, x, y, 60)) return;
-  const warden = drone.hp >= 6;
+  const warden = drone.kind === 'warden';
+  const striker = drone.kind === 'striker';
   const hunter = !drone.homeAnomaly;
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(drone.angle);
-  if (warden) ctx.scale(1.35, 1.35);
-  ctx.fillStyle = warden ? '#b23cff' : hunter ? '#ff8c42' : '#ff4757';
+  if (warden) ctx.scale(1.6, 1.6);
+  if (striker) ctx.scale(0.85, 1.15);
+  ctx.fillStyle = warden ? '#b23cff' : striker ? '#ff2e88' : hunter ? '#ff8c42' : '#ff4757';
   ctx.shadowColor = ctx.fillStyle;
   ctx.shadowBlur = 10;
   ctx.beginPath();
@@ -361,9 +494,19 @@ function paintDrone(ctx, cam, drone, time) {
   ctx.fillStyle = '#ffe3e3';
   disc(ctx, 3, 0, 3.2);
   ctx.restore();
+  // Health pips scale with the hull: the warden's long bar is its
+  // own warning label, and its name rides above it.
+  const maxHp = drone.maxHp || drone.hp;
+  const pipCount = Math.min(14, maxHp);
+  const pipW = warden ? 3.2 : 4.5;
   ctx.fillStyle = 'rgba(255,107,122,0.9)';
-  for (let i = 0; i < Math.min(6, drone.hp); i++) {
-    ctx.fillRect(x - 12 + i * 4.5, y - 22, 3.4, 4);
+  for (let i = 0; i < Math.min(pipCount, drone.hp); i++) {
+    ctx.fillRect(x - (pipCount * (pipW + 1)) / 2 + i * (pipW + 1), y - (warden ? 34 : 22), pipW, 4);
+  }
+  if (warden) {
+    label(ctx, 'WARDEN', x, y - 42, '800 11px "Segoe UI", system-ui, sans-serif', '#e8ddff');
+  } else if (striker) {
+    label(ctx, 'STRIKER', x, y - 30, '800 10px "Segoe UI", system-ui, sans-serif', '#ffb3d9');
   }
   void time;
 }
@@ -427,6 +570,10 @@ function paintScanRings(ctx, x, y, ship, time) {
 function paintShip(ctx, cam, ship, time, particles, dt) {
   const x = ship.x - cam.x;
   const y = ship.y - cam.y;
+  // A wounded ship smokes: the hull gauge made visible in the world.
+  if (ship.hull < 32 && dt > 0 && Math.random() < dt * 14) {
+    burst(particles, ship.x - 6, ship.y - 4, '#8a93a6', 1, 26, 0.9, 3.4);
+  }
   if (ship.thrusting && dt > 0) {
     const tailX = ship.x - Math.cos(ship.angle) * 16;
     const tailY = ship.y - Math.sin(ship.angle) * 16;
@@ -563,7 +710,7 @@ export function drawFrame(ctx, cam, galaxy, ship, drones, bullets, particles, ti
   for (const planet of galaxy.planets) paintPlanet(ctx, cam, planet, time);
   for (const station of galaxy.stations) paintStation(ctx, cam, station, time);
   for (const anomaly of galaxy.anomalies) paintAnomaly(ctx, cam, anomaly, time);
-  paintBeacon(ctx, cam, galaxy.beacon, time);
+  paintBeacon(ctx, cam, galaxy.beacon, time, galaxy);
   for (const drone of drones) {
     if (drone.alive) paintDrone(ctx, cam, drone, time);
   }
@@ -613,6 +760,29 @@ export function drawStarChart(ctx, galaxy, ship) {
       [1, cloud.hue + '00'],
     ]);
     disc(ctx, chartX(cloud.x), chartY(cloud.y), 46);
+  }
+
+  // Trade lanes stitch the stations together; a lit Beacon draws
+  // its own lanes to every charted world in brighter thread.
+  ctx.strokeStyle = 'rgba(255,209,102,0.22)';
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < galaxy.stations.length; i++) {
+    for (let j = i + 1; j < galaxy.stations.length; j++) {
+      ctx.beginPath();
+      ctx.moveTo(chartX(galaxy.stations[i].x), chartY(galaxy.stations[i].y));
+      ctx.lineTo(chartX(galaxy.stations[j].x), chartY(galaxy.stations[j].y));
+      ctx.stroke();
+    }
+  }
+  if (galaxy.beacon.lit) {
+    ctx.strokeStyle = 'rgba(94,231,255,0.4)';
+    for (const planet of galaxy.planets) {
+      if (!planet.charted) continue;
+      ctx.beginPath();
+      ctx.moveTo(chartX(galaxy.beacon.x), chartY(galaxy.beacon.y));
+      ctx.lineTo(chartX(planet.x), chartY(planet.y));
+      ctx.stroke();
+    }
   }
 
   ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
