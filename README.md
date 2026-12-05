@@ -20,30 +20,45 @@ Star Keys — and bring the Beacon home.
 ## How to play
 
 - **Fly** with WASD / arrow keys; **Shift** boosts (burns extra fuel).
+  On touch screens a left stick flies and SCAN / ACT / FIRE buttons
+  replace the keys; drag on the sky to aim.
 - **Scan**: hold **Space** near a planet to chart it (+100 score).
-- **Land**: press **E** on a charted planet — gather ore/ice/tech, explore
-  the far side at some risk, or run a full survey for bonus score.
+- **Land**: press **E** on a charted planet — gather ore/ice/tech,
+  deep-scan the mantle for scanner-scaled seams, explore the far side
+  at some risk, or run a full survey to recover that world's fragment
+  of the 24-piece lore codex. Worked seams thin out after repeat visits.
 - **Dock**: press **E** at a station to refuel, repair, sell cargo and buy
   upgrades (engine, fuel tank, hull, scanner, cargo hold, cannon, shield —
-  seven tracks, three levels each).
+  seven tracks, three levels each). Every station prices cargo its own
+  way (premium / fair / poor tags), so where you sell matters.
+- **Work**: each dock posts three contracts — chart worlds, sell a named
+  cargo, destroy drones. Carry two at once; the HUD tracks progress and
+  pay lands on completion.
 - **Fight**: **F** or mouse click fires the pulse cannon toward the cursor.
-  Guardian drones defend the three anomalies; destroy them, press **E**,
+  Guardians defend the three anomalies; a strafing striker holds the
+  second and a burst-firing warden the third. Destroy them, press **E**,
   take the Star Key.
 - **Win**: with 3 Star Keys, reach the Aurora Beacon and press **E**.
   **Lose**: hull reaches zero. Run dry far from a station and a rescue tug
   will tow you home — for a price.
 - **M** star chart · **P** pause · **H** help. Progress autosaves; the
-  title screen offers Continue.
+  title screen offers Continue. Pick Cadet / Cartographer / Legend
+  difficulty (drone fire, hunter timing, starting purse, score weight)
+  and reroll the Expanse seed before launching.
 
 The galaxy is seeded: 18 planets of 8 kinds (terran, desert, ice,
-volcanic, ocean, ruins, crystal, gas giant), 4 stations, 3 anomalies,
-asteroid belts, nebulae that slow you down, and random deep-space events
+volcanic, ocean, ruins, crystal, gas giant — each wearing its kind on
+its face), 4 stations on seeded trade lanes, 3 anomalies, asteroid
+belts, layered nebulae that slow you down, and six deep-space events
 (a drifting escape pod, a wandering market, a solar flare, an ancient
-vault). A nine-step objective chain, an edge-of-screen direction arrow, a
-minimap and a full star chart keep the mission readable; the captain's
-log records everything you find. A run takes roughly 10–20 minutes and
-ends with a score breakdown and a rank from Cadet Cartographer to
-Legendary Cartographer.
+vault, a silent freighter, a comet crossing). A nine-step objective
+chain, contract tracker, codex counter, an edge-of-screen direction
+arrow, a minimap and a full star chart with trade lanes and a fuel-range
+ring keep the mission readable; the captain's log records everything
+you find. A run takes roughly 10–20 minutes and ends with a score
+breakdown — worlds, codex, contracts, drones, keys, relics, credits,
+hull, Beacon, difficulty weight — and a rank from Cadet Cartographer
+to Legendary Cartographer.
 
 Sound is synthesized live with WebAudio (engine hum, scan pings,
 discovery chimes, cannon fire, an ambient pad) — no audio files. The
@@ -75,10 +90,13 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
   anomalies, belts, nebulae, stars).
 - `game/src/ship.js` — ship physics, upgrades, drones, cannon,
   collisions.
-- `game/src/render.js` — canvas rendering: parallax starfield, glowing
-  planets, stations, anomalies, particles, minimap, star chart.
-- `game/src/events.js` — planet landings, space events, objectives,
-  scoring.
+- `game/src/render.js` — canvas rendering: parallax starfield, layered
+  nebulae, kind-faced planets, stations, anomalies with orbiting shards,
+  warden/striker drones, Beacon light lanes, particles, minimap, star
+  chart with trade lanes.
+- `game/src/events.js` — planet landings and deep scans, six space
+  events, station contracts, per-station prices, difficulties, the lore
+  codex, objectives, scoring.
 - `game/src/ui.js` — HUD, captain's log, dialogs, station shop, end
   screen.
 - `game/src/audio.js` — WebAudio synthesis.
@@ -95,12 +113,15 @@ All four are real renders of the game's own code in Chrome, staged
 through `game/src/shots.js` with seed 7 (the same states a player
 reaches):
 
-1. `1-cover.jpg` — mid-voyage: scanning a ringed world, drones closing
-   in, full resource HUD, objective list, cargo manifest and captain's
-   log on screen.
-2. `2-title.jpg` — title screen with the story and the four-step how-to
-   (Explore / Gather / Upgrade / Relight).
-3. `3-station.jpg` — docked at Farlight Depot: refuel/repair, cargo
-   trade prices and the seven upgrade tracks with levels and costs.
-4. `4-victory.jpg` — mission complete: score breakdown (worlds, bonuses,
-   drones, keys, relics, credits, hull, Beacon) and the final rank.
+1. `1-cover.jpg` — mid-voyage, close in: scanning a ringed world under
+   nebula light, drones closing in with tracer fire, full resource HUD,
+   objective list, open contracts, cargo manifest and captain's log.
+2. `2-chart.jpg` — the star chart: twelve worlds charted, trade lanes
+   between stations, fuel-range ring around the ship, anomalies and the
+   dark Beacon at the far corner.
+3. `3-station.jpg` — docked at Farlight Depot: refuel/repair, this
+   station's own cargo prices with market tags, the contract board, and
+   the seven upgrade tracks with levels and costs.
+4. `4-victory.jpg` — mission complete: score breakdown (worlds, codex,
+   contracts, drones, keys, relics, credits, hull, Beacon) and the
+   final rank, Beacon lanes lit behind the card.

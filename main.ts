@@ -1,11 +1,14 @@
 // Aurora Drift — the hand-in program (Node 22, standard library only).
 //
-// The entry is the game/ folder: static files a desktop browser opens
-// offline (game/index.html plus its ES modules; no library, no
-// network). This program stages game/ and screenshots/ into the
-// output directory and writes dossier.json — the document the judge
-// reads — through the vendored make.fun library, byte for byte the
-// way the scorer rebuilds it.
+// The entry is the game/ folder: static files a browser opens offline
+// (game/index.html plus its ES modules; no library, no network —
+// keyboard, mouse and touch all fly the same ship). This program
+// stages game/ and screenshots/ into the output directory and writes
+// dossier.json — the document the judge reads — through the vendored
+// make.fun library, byte for byte the way the scorer rebuilds it.
+// Second voyage: station contracts, per-station trade prices, a
+// 24-fragment lore codex, striker and warden drones, three
+// difficulties and rerollable Expanse seeds join the chart.
 //
 // Local check:  mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 // Play locally: node serve.ts  then open http://localhost:8080
