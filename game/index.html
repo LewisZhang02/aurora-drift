@@ -1,66 +1,35 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AURORA DRIFT — Chart the Silent Expanse</title>
-  <link rel="stylesheet" href="./style.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AURORA DRIFT — Chart the Silent Expanse</title>
+<link rel="stylesheet" href="./style.css">
 </head>
 <body>
+<canvas id="game" aria-label="Aurora Drift: pilot a starship, scan planets, gather resources, upgrade your ship and light the Aurora Beacon"></canvas>
 
-<canvas id="game"
-        aria-label="Aurora Drift: pilot a starship, scan planets, gather resources, upgrade your ship and light the Aurora Beacon"></canvas>
-
-<!-- Resource bar: fuel, hull, shield, credits, cargo, keys, worlds, score, clock -->
+<!-- Top resource bar: fuel, hull, credits, cargo, star keys, worlds charted -->
 <header id="hud-top" class="hidden">
   <div class="brand">AURORA&nbsp;DRIFT</div>
-  <div class="stat">
-    <span class="stat-label">FUEL</span>
-    <div class="bar"><div id="fuel-fill" class="fill fuel"></div></div>
-    <span id="fuel-num" class="stat-num">100</span>
-  </div>
-  <div class="stat">
-    <span class="stat-label">HULL</span>
-    <div class="bar"><div id="hull-fill" class="fill hull"></div></div>
-    <span id="hull-num" class="stat-num">100</span>
-  </div>
-  <div class="stat">
-    <span class="stat-label">SHIELD</span>
-    <div class="bar"><div id="shield-fill" class="fill shield"></div></div>
-    <span id="shield-num" class="stat-num">0</span>
-  </div>
-  <div class="stat chip">
-    <span class="stat-label">CREDITS</span>
-    <span id="credits-num" class="stat-num gold">120</span>
-  </div>
-  <div class="stat chip">
-    <span class="stat-label">CARGO</span>
-    <span id="cargo-num" class="stat-num">0/10</span>
-  </div>
-  <div class="stat chip">
-    <span class="stat-label">STAR KEYS</span>
-    <span id="keys-num" class="stat-num cyan">0/3</span>
-  </div>
-  <div class="stat chip">
-    <span class="stat-label">WORLDS</span>
-    <span id="worlds-num" class="stat-num cyan">0/18</span>
-  </div>
-  <div class="stat chip">
-    <span class="stat-label">SCORE</span>
-    <span id="score-num" class="stat-num gold">0</span>
-  </div>
-  <div class="stat chip">
-    <span class="stat-label">CLOCK</span>
-    <span id="clock-num" class="stat-num">00:00</span>
-  </div>
+  <div class="stat"><span class="stat-label">FUEL</span><div class="bar"><div id="fuel-fill" class="fill fuel"></div></div><span id="fuel-num" class="stat-num">100</span></div>
+  <div class="stat"><span class="stat-label">HULL</span><div class="bar"><div id="hull-fill" class="fill hull"></div></div><span id="hull-num" class="stat-num">100</span></div>
+  <div class="stat"><span class="stat-label">SHIELD</span><div class="bar"><div id="shield-fill" class="fill shield"></div></div><span id="shield-num" class="stat-num">0</span></div>
+  <div class="stat chip"><span class="stat-label">CREDITS</span><span id="credits-num" class="stat-num gold">120</span></div>
+  <div class="stat chip"><span class="stat-label">CARGO</span><span id="cargo-num" class="stat-num">0/10</span></div>
+  <div class="stat chip"><span class="stat-label">STAR KEYS</span><span id="keys-num" class="stat-num cyan">0/3</span></div>
+  <div class="stat chip"><span class="stat-label">WORLDS</span><span id="worlds-num" class="stat-num cyan">0/18</span></div>
+  <div class="stat chip"><span class="stat-label">SCORE</span><span id="score-num" class="stat-num gold">0</span></div>
+  <div class="stat chip"><span class="stat-label">CLOCK</span><span id="clock-num" class="stat-num">00:00</span></div>
 </header>
 
-<!-- Left rail: objective ladder, cargo manifest, control reminder -->
+<!-- Left column: current objective and cargo manifest -->
 <aside id="hud-left" class="hidden">
   <section class="panel" id="objective-panel">
     <h2>OBJECTIVE</h2>
     <p id="objective-text">Scan your first planet.</p>
     <ul id="objective-list"></ul>
+    <p id="contract-line" class="small gold"></p>
   </section>
   <section class="panel" id="cargo-panel">
     <h2>CARGO HOLD</h2>
@@ -72,24 +41,15 @@
     </ul>
     <p id="ship-stats" class="small"></p>
   </section>
-  <section class="panel" id="contract-panel">
-    <h2>CONTRACTS</h2>
-    <ul id="contract-list">
-      <li class="small">No open contracts. Dock at a station to take work.</li>
-    </ul>
-  </section>
   <section class="panel" id="controls-panel">
     <h2>CONTROLS</h2>
-    <p class="small">
-      <b>WASD / Arrows</b> thrust &nbsp; <b>Shift</b> boost<br>
-      <b>Space</b> scan &nbsp; <b>E</b> land / dock &nbsp; <b>F</b> cannon<br>
-      <b>M</b> star chart &nbsp; <b>P</b> pause &nbsp; <b>H</b> help<br>
-      Touch: left stick flies, buttons scan / act / fire.
-    </p>
+    <p class="small"><b>WASD / Arrows</b> thrust &nbsp; <b>Shift</b> boost<br>
+    <b>Space</b> scan &nbsp; <b>E</b> land / dock &nbsp; <b>F</b> cannon<br>
+    <b>M</b> star chart &nbsp; <b>P</b> pause &nbsp; <b>H</b> help</p>
   </section>
 </aside>
 
-<!-- Right rail: captain's log and the nearest destination -->
+<!-- Right column: captain's log -->
 <aside id="hud-right" class="hidden">
   <section class="panel" id="log-panel">
     <h2>CAPTAIN'S LOG</h2>
@@ -104,115 +64,77 @@
 <div id="toast" class="hidden"></div>
 <div id="banner" class="hidden"></div>
 
-<!-- Title -->
+<!-- Title screen -->
 <section id="screen-title" class="screen">
   <div class="title-card">
     <p class="kicker">A COMPLETE SPACE EXPLORATION GAME</p>
     <h1>AURORA DRIFT</h1>
     <p class="subtitle">Chart the Silent Expanse</p>
-    <p class="story">
-      The Aurora Beacon went dark a century ago, and the star lanes
+    <p class="story">The Aurora Beacon went dark a century ago, and the star lanes
       faded with it. You are the cartographer sent to relight them: scan uncharted
       worlds, gather what the dark still holds, upgrade your ship, recover the
-      three Star Keys — and bring the Beacon home.
-    </p>
+      three Star Keys — and bring the Beacon home.</p>
     <div class="howto">
-      <div>
-        <h3>EXPLORE</h3>
-        <p>Fly with <b>WASD</b>, boost with <b>Shift</b>. Hold <b>Space</b> near a planet to scan and chart it. Survey worlds to recover 24 lore fragments.</p>
-      </div>
-      <div>
-        <h3>GATHER &amp; TRADE</h3>
-        <p>Press <b>E</b> to land: mine ore, harvest ice, deep-scan mantles. Every station prices cargo differently — sell where the tag says premium.</p>
-      </div>
-      <div>
-        <h3>WORK &amp; UPGRADE</h3>
-        <p>Take station contracts to chart, haul and hunt for pay. Spend it on engines, scanners, shields, cannon and cargo space.</p>
-      </div>
-      <div>
-        <h3>RELIGHT</h3>
-        <p>Break the guardians of three anomalies — strikers strafe, the warden bursts — take their Star Keys, and light the Beacon.</p>
-      </div>
-    </div>
-    <div class="difficulty-row" role="group" aria-label="Difficulty">
-      <span class="small">Difficulty:</span>
-      <button id="diff-cadet" class="diff-btn">Cadet</button>
-      <button id="diff-cartographer" class="diff-btn selected">Cartographer</button>
-      <button id="diff-legend" class="diff-btn">Legend</button>
-      <span id="diff-note" class="small dim">The voyage as charted. Score x1.</span>
+      <div><h3>EXPLORE</h3><p>Fly with <b>WASD</b>, boost with <b>Shift</b>. Hold <b>Space</b> near a planet to scan and chart it.</p></div>
+      <div><h3>GATHER</h3><p>Press <b>E</b> to land and drive the rover: harvest ore, ice and relics from the surface. Sell cargo at stations.</p></div>
+      <div><h3>UPGRADE</h3><p>Dock at stations to refuel, repair, take paying contracts and buy engines, scanners, shields and cargo space.</p></div>
+      <div><h3>RELIGHT</h3><p>Defeat the drones guarding three anomalies, take their Star Keys, and light the Beacon.</p></div>
     </div>
     <div class="title-buttons">
       <button id="btn-start" class="primary">Launch Mission</button>
       <button id="btn-continue" class="hidden">Continue Voyage</button>
       <button id="btn-how">How to Play</button>
-      <button id="btn-seed">Reroll Expanse</button>
     </div>
-    <p class="small dim"><span id="seed-line">Expanse seed 20261204</span> &middot; keyboard, mouse &amp; touch &middot; plays offline from its own files &middot; sound on recommended</p>
+    <p class="small dim">Keyboard and mouse &middot; plays offline from its own files &middot; sound on recommended</p>
   </div>
 </section>
 
-<!-- Help -->
+<!-- How to play -->
 <section id="screen-how" class="screen hidden">
   <div class="card wide">
     <h2>HOW TO PLAY</h2>
     <div class="columns">
       <div>
         <h3>Your mission</h3>
-        <p>
-          Chart planets, earn credits, upgrade your ship, recover <b>3 Star Keys</b>
+        <p>Chart planets, earn credits, upgrade your ship, recover <b>3 Star Keys</b>
           from drone-guarded anomalies, then reach the <b>Aurora Beacon</b> in the
           far corner of the Expanse and light it. Your score grows with every
-          world charted, relic found and drone destroyed.
-        </p>
+          world charted, relic found and drone destroyed.</p>
         <h3>Controls</h3>
-        <p>
-          <b>WASD / Arrow keys</b> — thrust &nbsp; <b>Shift</b> — boost (burns fuel)<br>
+        <p><b>WASD / Arrow keys</b> — thrust &nbsp; <b>Shift</b> — boost (burns fuel)<br>
           <b>Space</b> — scan pulse (hold near a planet)<br>
           <b>E</b> — land on a scanned planet / dock at a station / enter an anomaly<br>
+          On the surface: <b>A / D</b> drive the rover, harvest glowing nodes,
+          dodge geysers, return to the lander and press <b>E</b> to lift off<br>
           <b>F</b> or <b>mouse click</b> — fire pulse cannon toward the cursor<br>
-          <b>M</b> — star chart &nbsp; <b>P</b> — pause &nbsp; <b>H</b> — this help &nbsp; <b>R</b> — restart run
-        </p>
+          <b>M</b> — star chart &nbsp; <b>P</b> — pause &nbsp; <b>H</b> — this help &nbsp; <b>R</b> — restart run</p>
+        <h3>Contracts &amp; the codex</h3>
+        <p>Every station posts contracts: haul cargo to another station,
+          chart new worlds, or clear hostile drones. Hold up to two at
+          once, follow their progress in the objective panel, and collect
+          credits and score the moment the work is done. Surveys, bold
+          exploring and full surface harvests also recover <b>lore codex
+          fragments</b> — 24 pages of the Expanse's lost history, paid
+          per page in the final ledger.</p>
       </div>
       <div>
         <h3>Survival</h3>
-        <p>
-          <b>Fuel</b> drains as you fly; boost drains it fast. Stations refuel and
+        <p><b>Fuel</b> drains as you fly; boost drains it fast. Stations refuel and
           repair you. <b>Hull</b> takes damage from asteroids and drone fire —
           shields absorb hits first. Run out of fuel far from a station and a
-          rescue tow will cost you dearly.
-        </p>
-        <h3>Contracts, markets &amp; the codex</h3>
-        <p>
-          Every dock posts three <b>contracts</b> — chart worlds, sell a named
-          cargo, destroy drones. Carry two at once; the HUD tracks progress and
-          pay lands on completion. Each station sets its own cargo prices
-          (<b>premium / fair / poor</b>), so the best sale is a short flight
-          away. A full survey of a new world recovers one of <b>24 lore
-          fragments</b>; the codex counter rides beside your cargo, and every
-          fragment pays in the final ledger. Deep-scanning a mantle burns fuel
-          for seams only a better scanner can read.
-        </p>
-        <h3>Difficulty &amp; touch</h3>
-        <p>
-          <b>Cadet</b> softens drone fire and delays hunters; <b>Legend</b>
-          sharpens both and multiplies your final score. On touch screens a
-          left stick flies the ship and SCAN / ACT / FIRE buttons replace the
-          keys; drag on the sky to aim the cannon.
-        </p>
+          rescue tow will cost you dearly.</p>
         <h3>Reading the map</h3>
-        <p>
-          Planets glow in their own colours; a ring shows scan progress. Gold
+        <p>Planets glow in their own colours; a ring shows scan progress. Gold
           diamonds are stations, red triangles are hostile drones, violet
           spirals are anomalies holding Star Keys. The minimap (bottom right)
-          and the star chart (<b>M</b>) show everything you have charted.
-        </p>
+          and the star chart (<b>M</b>) show everything you have charted.</p>
       </div>
     </div>
     <button id="btn-how-back" class="primary">Back</button>
   </div>
 </section>
 
-<!-- Landing and encounter choices -->
+<!-- Landing / event dialog -->
 <section id="screen-dialog" class="screen hidden">
   <div class="card">
     <p class="kicker" id="dialog-kicker">PLANET SURFACE</p>
@@ -228,26 +150,25 @@
     <p class="kicker">DOCKED</p>
     <h2 id="station-name">Station</h2>
     <p id="station-line" class="small"></p>
-    <p id="station-flavor" class="small dim"></p>
     <div class="station-grid">
       <div>
         <h3>Services</h3>
         <div id="station-services"></div>
-        <h3>Trade — this station's prices</h3>
+        <h3>Trade</h3>
         <div id="station-trade"></div>
+        <h3>Contracts</h3>
+        <div id="station-contracts"></div>
       </div>
       <div>
         <h3>Ship upgrades</h3>
         <div id="station-upgrades"></div>
-        <h3>Contracts</h3>
-        <div id="station-contracts"></div>
       </div>
     </div>
     <button id="btn-undock" class="primary">Undock</button>
   </div>
 </section>
 
-<!-- Star chart overlay -->
+<!-- Star chart -->
 <section id="screen-chart" class="screen hidden">
   <div class="card wide">
     <h2>STAR CHART — THE SILENT EXPANSE</h2>
@@ -270,7 +191,7 @@
   </div>
 </section>
 
-<!-- End of voyage -->
+<!-- End screen -->
 <section id="screen-end" class="screen hidden">
   <div class="card wide">
     <p class="kicker" id="end-kicker">MISSION COMPLETE</p>
@@ -287,16 +208,6 @@
 
 <button id="btn-sound" title="Toggle sound">SOUND ON</button>
 <p id="status" role="status" aria-live="polite"></p>
-
-<!-- Touch flight controls: shown only on touch devices -->
-<div id="touch-controls" class="hidden" aria-label="Touch flight controls">
-  <div id="touch-stick"><div id="touch-knob"></div></div>
-  <div id="touch-buttons">
-    <button id="touch-scan" type="button">SCAN</button>
-    <button id="touch-act" type="button">ACT</button>
-    <button id="touch-fire" type="button">FIRE</button>
-  </div>
-</div>
 
 <script type="module" src="./src/main.js"></script>
 </body>
