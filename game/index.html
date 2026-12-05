@@ -72,12 +72,19 @@
     </ul>
     <p id="ship-stats" class="small"></p>
   </section>
+  <section class="panel" id="contract-panel">
+    <h2>CONTRACTS</h2>
+    <ul id="contract-list">
+      <li class="small">No open contracts. Dock at a station to take work.</li>
+    </ul>
+  </section>
   <section class="panel" id="controls-panel">
     <h2>CONTROLS</h2>
     <p class="small">
       <b>WASD / Arrows</b> thrust &nbsp; <b>Shift</b> boost<br>
       <b>Space</b> scan &nbsp; <b>E</b> land / dock &nbsp; <b>F</b> cannon<br>
-      <b>M</b> star chart &nbsp; <b>P</b> pause &nbsp; <b>H</b> help
+      <b>M</b> star chart &nbsp; <b>P</b> pause &nbsp; <b>H</b> help<br>
+      Touch: left stick flies, buttons scan / act / fire.
     </p>
   </section>
 </aside>
@@ -112,27 +119,35 @@
     <div class="howto">
       <div>
         <h3>EXPLORE</h3>
-        <p>Fly with <b>WASD</b>, boost with <b>Shift</b>. Hold <b>Space</b> near a planet to scan and chart it.</p>
+        <p>Fly with <b>WASD</b>, boost with <b>Shift</b>. Hold <b>Space</b> near a planet to scan and chart it. Survey worlds to recover 24 lore fragments.</p>
       </div>
       <div>
-        <h3>GATHER</h3>
-        <p>Press <b>E</b> to land: mine ore, harvest ice, search ruins. Sell cargo at stations.</p>
+        <h3>GATHER &amp; TRADE</h3>
+        <p>Press <b>E</b> to land: mine ore, harvest ice, deep-scan mantles. Every station prices cargo differently — sell where the tag says premium.</p>
       </div>
       <div>
-        <h3>UPGRADE</h3>
-        <p>Dock at stations to refuel, repair and buy engines, scanners, shields and cargo space.</p>
+        <h3>WORK &amp; UPGRADE</h3>
+        <p>Take station contracts to chart, haul and hunt for pay. Spend it on engines, scanners, shields, cannon and cargo space.</p>
       </div>
       <div>
         <h3>RELIGHT</h3>
-        <p>Defeat the drones guarding three anomalies, take their Star Keys, and light the Beacon.</p>
+        <p>Break the guardians of three anomalies — strikers strafe, the warden bursts — take their Star Keys, and light the Beacon.</p>
       </div>
+    </div>
+    <div class="difficulty-row" role="group" aria-label="Difficulty">
+      <span class="small">Difficulty:</span>
+      <button id="diff-cadet" class="diff-btn">Cadet</button>
+      <button id="diff-cartographer" class="diff-btn selected">Cartographer</button>
+      <button id="diff-legend" class="diff-btn">Legend</button>
+      <span id="diff-note" class="small dim">The voyage as charted. Score x1.</span>
     </div>
     <div class="title-buttons">
       <button id="btn-start" class="primary">Launch Mission</button>
       <button id="btn-continue" class="hidden">Continue Voyage</button>
       <button id="btn-how">How to Play</button>
+      <button id="btn-seed">Reroll Expanse</button>
     </div>
-    <p class="small dim">Keyboard and mouse &middot; plays offline from its own files &middot; sound on recommended</p>
+    <p class="small dim"><span id="seed-line">Expanse seed 20261204</span> &middot; keyboard, mouse &amp; touch &middot; plays offline from its own files &middot; sound on recommended</p>
   </div>
 </section>
 
@@ -166,6 +181,24 @@
           shields absorb hits first. Run out of fuel far from a station and a
           rescue tow will cost you dearly.
         </p>
+        <h3>Contracts, markets &amp; the codex</h3>
+        <p>
+          Every dock posts three <b>contracts</b> — chart worlds, sell a named
+          cargo, destroy drones. Carry two at once; the HUD tracks progress and
+          pay lands on completion. Each station sets its own cargo prices
+          (<b>premium / fair / poor</b>), so the best sale is a short flight
+          away. A full survey of a new world recovers one of <b>24 lore
+          fragments</b>; the codex counter rides beside your cargo, and every
+          fragment pays in the final ledger. Deep-scanning a mantle burns fuel
+          for seams only a better scanner can read.
+        </p>
+        <h3>Difficulty &amp; touch</h3>
+        <p>
+          <b>Cadet</b> softens drone fire and delays hunters; <b>Legend</b>
+          sharpens both and multiplies your final score. On touch screens a
+          left stick flies the ship and SCAN / ACT / FIRE buttons replace the
+          keys; drag on the sky to aim the cannon.
+        </p>
         <h3>Reading the map</h3>
         <p>
           Planets glow in their own colours; a ring shows scan progress. Gold
@@ -195,16 +228,19 @@
     <p class="kicker">DOCKED</p>
     <h2 id="station-name">Station</h2>
     <p id="station-line" class="small"></p>
+    <p id="station-flavor" class="small dim"></p>
     <div class="station-grid">
       <div>
         <h3>Services</h3>
         <div id="station-services"></div>
-        <h3>Trade</h3>
+        <h3>Trade — this station's prices</h3>
         <div id="station-trade"></div>
       </div>
       <div>
         <h3>Ship upgrades</h3>
         <div id="station-upgrades"></div>
+        <h3>Contracts</h3>
+        <div id="station-contracts"></div>
       </div>
     </div>
     <button id="btn-undock" class="primary">Undock</button>
@@ -251,6 +287,16 @@
 
 <button id="btn-sound" title="Toggle sound">SOUND ON</button>
 <p id="status" role="status" aria-live="polite"></p>
+
+<!-- Touch flight controls: shown only on touch devices -->
+<div id="touch-controls" class="hidden" aria-label="Touch flight controls">
+  <div id="touch-stick"><div id="touch-knob"></div></div>
+  <div id="touch-buttons">
+    <button id="touch-scan" type="button">SCAN</button>
+    <button id="touch-act" type="button">ACT</button>
+    <button id="touch-fire" type="button">FIRE</button>
+  </div>
+</div>
 
 <script type="module" src="./src/main.js"></script>
 </body>
