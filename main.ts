@@ -1,7 +1,8 @@
 // Aurora Drift hand-in (Node 22, built-in modules only).
 //
 // What gets judged is the static game in game/: an offline browser game
-// with no dependencies and no network calls. This program stages game/
+// with no dependencies and no network calls — fly, scan, land the rover,
+// read the lore codex, and light the Beacon. This program stages game/
 // and screenshots/ into the output folder, then asks the vendored
 // make.fun library to summarise them into dossier.json — the same
 // summary the scorer rebuilds when it re-runs this file, byte for byte.

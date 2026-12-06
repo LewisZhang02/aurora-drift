@@ -20,9 +20,11 @@ and bring the Beacon home.
 - **Scan**: hold **Space** near a planet to chart it (+100 score).
 - **Land**: press **E** on a charted planet and the rover drops to the
   surface — drive with **A/D**, harvest glowing ore/ice/tech/relic nodes,
-  dodge geyser eruptions, then return to the lander and press **E** to lift
-  off. Back in orbit, explore the far side at some risk or run a full
-  survey for bonus score and a lore-codex fragment.
+  dodge geyser eruptions and seeded **wind gusts** that shove the rover
+  sideways (the HUD strip warns as the wind rises), then return to the
+  lander and press **E** to lift off. Back in orbit, explore the far side
+  at some risk or run a full survey for bonus score and a lore-codex
+  fragment.
 - **Dock**: press **E** at a station to refuel, repair, sell cargo, buy
   upgrades (engine, fuel tank, hull, scanner, cargo hold, cannon, shield —
   seven tracks, three levels each) and take **contracts**: haul cargo to
@@ -30,7 +32,10 @@ and bring the Beacon home.
   Hold up to two at once; they pay credits and score on completion.
 - **Codex**: surveys, bold exploring and full surface harvests recover
   **lore fragments** — 24 pages of the Expanse's lost history, tracked in
-  the HUD and paid per page in the final ledger.
+  the HUD and paid per page in the final ledger. Press **C** to open the
+  codex and read them: eight shelves by world kind, recovered pages in
+  full, missing ones as silhouettes with a hint about where their kind
+  is found, and an archivist's rank that grows with the collection.
 - **Fight**: **F** or mouse click fires the pulse cannon toward the cursor.
   Guardian drones defend the three anomalies; destroy them, press **E**,
   take the Star Key.
@@ -38,8 +43,8 @@ and bring the Beacon home.
   **Lose**: hull reaches zero. Run dry far from a station and a rescue tug
   will tow you home — for a price.
 - **M** star chart (with your voyage trail, contract routes and fuel-range
-  ring) · **P** pause · **H** help. Progress autosaves; the title screen
-  offers Continue.
+  ring) · **C** lore codex · **P** pause · **H** help. Progress autosaves;
+  the title screen offers Continue.
 
 The galaxy is seeded: 18 planets of 8 kinds (terran, desert, ice, volcanic,
 ocean, ruins, crystal, gas giant), 4 stations, 3 anomalies, asteroid belts,
@@ -81,9 +86,12 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 - `game/src/render.js` — canvas rendering: parallax starfield, layered
   nebula sprites, planets with moons and weather, ring stations, anomaly
   accretion discs, minimap, star chart with voyage trail.
-- `game/src/particles.js` — engine trails, explosion debris, shockwaves.
+- `game/src/particles.js` — engine trails, boost embers, scan motes,
+  explosion debris, shockwaves, codex ring pulses, score pops.
+- `game/src/codex.js` — the readable lore codex: 24 titled pages on
+  eight shelves, recovery hints, archivist ranks.
 - `game/src/surface.js` — planetfall: rover driving, resource nodes,
-  geyser hazards, per-kind skies and terrain.
+  geyser hazards, seeded wind gusts with dust, per-kind skies and terrain.
 - `game/src/contracts.js` — station contract offers and progress rules.
 - `game/src/events.js` — planet landings, space events, objectives, the
   lore codex, scoring.
@@ -120,11 +128,15 @@ all four show the game being played:
 ## Submission notes
 
 - Round 1 entry (01a24121-f4a8-76f6-ae86-b886544a4033) placed 875/8,971.
-  This build is the round-2 improvement: a rover surface-expedition mode,
+  The round-2 improvement added a rover surface-expedition mode,
   station contracts (two at once), the 24-fragment lore codex, richer
   rendering (nebula sprites, planet weather and moons, ring stations,
   accretion discs, shockwave particles), a star chart with voyage trail
-  and contract routes, and four gameplay-first screenshots.
+  and contract routes, and four gameplay-first screenshots. The round-3
+  polish makes the codex readable in game (C: titled pages, hints,
+  archivist ranks), adds seeded surface wind gusts with dust, boost
+  embers and scan motes, charted-world atmosphere halos with landing
+  ticks, and restages the cover and surface screenshots around them.
 - Blind rounds (UTC): Round 2 2026-12-06T00:00Z, Round 3
   2026-12-06T18:00Z, Final 2026-12-07T12:00Z. Later rounds judge the
   latest entry received by their cutoffs, so resubmit improvements ahead
