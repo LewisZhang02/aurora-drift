@@ -1,46 +1,34 @@
 // save.js — localStorage persistence for an unfinished voyage.
-// Saving is automatic while flying; the title screen offers Continue.
+// Saving is automatic while flying; the title screen offers
+// Continue. A save stores only deltas against a fresh galaxy of
+// the same seed: charted worlds, dead drones, and the ship itself.
 
 const KEY = 'aurora-drift-save-v1';
-
 export function saveGame(game) {
   try {
-    const data = {
-      seed: game.galaxy.seed,
-      time: game.time,
-      ship: game.ship,
+    localStorage.setItem(KEY, JSON.stringify({
+      seed: game.galaxy.seed, time: game.time, ship: game.ship,
       charted: game.galaxy.planets.filter((p) => p.charted).map((p) => p.id),
       visited: Object.fromEntries(game.galaxy.planets.map((p) => [p.id, p.visited])),
       keysTaken: game.galaxy.anomalies.filter((a) => a.keyTaken).map((a) => a.id),
       deadDrones: game.drones.filter((d) => !d.alive).map((d) => d.id),
-      soldOnce: game.soldOnce,
-      contracts: game.contracts,
-      contractsDone: game.contractsDone,
-      codex: game.codex,
-      trail: game.trail.slice(-300),
-      log: game.log.slice(0, 8),
-    };
-    localStorage.setItem(KEY, JSON.stringify(data));
-  } catch (e) { /* storage may be unavailable; play continues unsaved */ }
+      soldOnce: game.soldOnce, contracts: game.contracts, contractsDone: game.contractsDone,
+      codex: game.codex, trail: game.trail.slice(-300), log: game.log.slice(0, 8),
+    }));
+  } catch (e) { /* storage unavailable: play continues unsaved */ }
 }
-
 export function loadSave() {
   try {
     const raw = localStorage.getItem(KEY);
     return raw ? JSON.parse(raw) : null;
-  } catch (e) {
-    return null;
-  }
+  } catch (e) { return null; }
 }
-
 export function clearSave() {
   try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ }
 }
-
-// Apply a loaded save onto a freshly generated galaxy of the same seed.
+// Lay a save back over a freshly generated galaxy of its seed.
 // Older saves (single contract, no codex or trail) are upgraded in
-// place: missing fields fall back to empty progress instead of failing,
-// so a voyage started before an update can always be resumed.
+// place, so a voyage started before an update can always resume.
 export function applySave(game, save) {
   game.time = save.time || 0;
   Object.assign(game.ship, save.ship);
