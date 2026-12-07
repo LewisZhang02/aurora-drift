@@ -93,6 +93,7 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 - `game/src/surface.js` — planetfall: rover driving, resource nodes,
   geyser hazards, seeded wind gusts with dust, per-kind skies and terrain.
 - `game/src/contracts.js` — station contract offers and progress rules.
+- `game/src/achievements.js` — nine archive commendations and unlock rules.
 - `game/src/events.js` — planet landings, space events, objectives, the
   lore codex, scoring.
 - `game/src/ui.js` — HUD, captain's log, dialogs, station shop and
@@ -111,16 +112,17 @@ All four are real renders of the game's own code in Chrome, staged through
 `game/src/shots.js` with seed 7 (the same states a player reaches), and
 all four show the game being played:
 
-1. `1-cover.jpg` — the fight for a Star Key: the SS Aurora firing on
-   guardian drones at Anomaly Hollow, a ringed world in frame, two open
-   contracts and the codex counter in the HUD, captain's log recording
-   the battle.
+1. `1-cover.jpg` — the relighting: the SS Aurora before the Aurora
+   Beacon as its pillar of light climbs the sky, all three Star Keys
+   spent, the last guardian burning at the frame's edge, the objective
+   chain complete, achievements 8/9 and the codex 18/24 in the HUD.
 2. `2-surface.jpg` — planetfall on the crystal world Halfall: the rover
    mid-expedition between its lander and a glowing relic shrine, resource
    nodes labelled, a ringed sister world huge in the sky.
 3. `3-chart.jpg` — the star chart mid-voyage: 13 worlds charted with
-   kinds labelled, the voyage trail from Port Lumen, a haul contract's
-   route dashed to Hollow Anchor, the fuel-range ring drawn.
+   kinds labelled, codex and achievements counted in the header, the
+   voyage trail from Port Lumen, a haul contract's route dashed to
+   Hollow Anchor, the fuel-range ring drawn.
 4. `4-station.jpg` — docked at Farlight Depot: services, cargo trade
    prices, the contract board with three paying offers, and the seven
    upgrade tracks with levels and costs.
@@ -137,6 +139,12 @@ all four show the game being played:
   archivist ranks), adds seeded surface wind gusts with dust, boost
   embers and scan motes, charted-world atmosphere halos with landing
   ticks, and restages the cover and surface screenshots around them.
+  Round 3 placed 123/13,116. The final build adds nine archive
+  achievements (First Chart … Beacon Lighter, 50 score each, named in
+  the final reckoning), a relighting finale — twin light pillars, halo
+  rings and rolling shockwaves while the end screen waits — and
+  restages the cover on that climax, with codex and achievement counts
+  in the star-chart header.
 - Blind rounds (UTC): Round 2 2026-12-06T00:00Z, Round 3
   2026-12-06T18:00Z, Final 2026-12-07T12:00Z. Later rounds judge the
   latest entry received by their cutoffs, so resubmit improvements ahead
