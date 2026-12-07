@@ -13,7 +13,7 @@ export function saveGame(game) {
       keysTaken: game.galaxy.anomalies.filter((a) => a.keyTaken).map((a) => a.id),
       deadDrones: game.drones.filter((d) => !d.alive).map((d) => d.id),
       soldOnce: game.soldOnce, contracts: game.contracts, contractsDone: game.contractsDone,
-      codex: game.codex, trail: game.trail.slice(-300), log: game.log.slice(0, 8),
+      codex: game.codex, achievements: game.achievements || [], trail: game.trail.slice(-300), log: game.log.slice(0, 8),
     }));
   } catch (e) { /* storage unavailable: play continues unsaved */ }
 }
@@ -43,6 +43,7 @@ export function applySave(game, save) {
   game.contracts = Array.isArray(save.contracts) ? save.contracts : (save.contract ? [save.contract] : []);
   game.contractsDone = save.contractsDone || 0;
   game.codex = Array.isArray(save.codex) ? save.codex : [];
+  game.achievements = Array.isArray(save.achievements) ? save.achievements : [];
   game.trail = Array.isArray(save.trail) ? save.trail : [];
   game.log = save.log || [];
   game.chartedCount = game.galaxy.planets.filter((p) => p.charted).length;

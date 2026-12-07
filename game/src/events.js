@@ -4,6 +4,7 @@
 
 import { PLANET_KINDS } from './world.js';
 import { addCargo, shipStats } from './ship.js';
+import { achievementNames } from './achievements.js';
 
 // Station prices per cargo unit. Relics are the money; ore is bread.
 export const PRICES = { ore: 14, ice: 11, tech: 26, relic: 90 };
@@ -248,6 +249,7 @@ export function finalScore(game, won) {
     ['Star Keys recovered', s.keys + ' / 3', s.keys * 300],
     ['Lore codex', codex + ' / 24 fragments × 40', codex * 40],
     ['Contracts completed', String(contracts), contracts * 50],
+    ['Achievements', (game.achievements ? game.achievements.length : 0) + ' / 9 × 50', (game.achievements ? game.achievements.length : 0) * 50],
     ['Relics in hold', String(s.cargo.relic), s.cargo.relic * 90],
     ['Credits banked', String(s.credits), s.credits],
     ['Hull remaining', Math.round(s.hull) + ' pts', Math.round(s.hull) * 2],
@@ -260,5 +262,5 @@ export function finalScore(game, won) {
   else if (total >= 2300) rank = 'Senior Chartmaker';
   else if (total >= 1400) rank = 'Lane Runner';
   else if (total >= 700) rank = 'Star Surveyor';
-  return { rows, total, rank };
+  return { rows, total, rank, achievements: achievementNames(game) };
 }

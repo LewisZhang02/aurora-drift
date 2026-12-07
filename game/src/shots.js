@@ -6,7 +6,7 @@
 import { burst, shockwave, debris, sparkleBurst, popText } from './particles.js';
 import { createSurface } from './surface.js';
 import { makeContractOffers } from './contracts.js';
-import { addLog } from './ui.js';
+import { addLog, banner } from './ui.js';
 
 const CODEX_9 = ['terran-0', 'desert-1', 'ice-2', 'ocean-0', 'ruins-1', 'crystal-2', 'gas-0', 'volcanic-1', 'terran-2'];
 function richShip(game, overrides) {
@@ -36,82 +36,69 @@ function seedLog(game) {
   for (const [t, text, tone] of entries) { game.time = t; addLog(game, text, tone); }
   game.time = 462;
 }
-function richNeighbourhood(game, cx, cy) {
-  let n = 0;
-  for (const q of game.galaxy.planets) if (Math.hypot(q.x - cx, q.y - cy) < 780) n += 2;
-  for (const s of game.galaxy.stations) if (Math.hypot(s.x - cx, s.y - cy) < 780) n += 3;
-  for (const a of game.galaxy.asteroids) if (Math.hypot(a.x - cx, a.y - cy) < 520) n += 0.4;
-  return n;
-}
-// Cover: the fight for a Star Key — ship firing, a warden exploding,
-// the anomaly's accretion disc spinning, worlds and a station in frame.
+// Cover: the relighting — the SS Aurora before the Beacon as its
+// pillar of light climbs the sky, all three Star Keys spent, a
+// ringed world behind, the log recording the voyage's last minute.
 export function stageCover(game) {
-  richShip(game, { keys: 1, kills: 6, score: 2210 }); chartSome(game, 8); seedLog(game);
-  addLog(game, 'Guardian drones engaging at <b>Anomaly Vigil</b> — weapons free!', 'bad');
-  addLog(game, '<b>Distress call:</b> a hauler is stranded off the lane — detour costs 40 fuel. Marked on the chart.', 'bad');
+  richShip(game, { keys: 3, kills: 8, score: 3420, fuel: 74, hull: 104, credits: 618 });
+  chartSome(game, 14); seedLog(game);
+  game.codex = ['terran-0', 'terran-2', 'desert-1', 'ice-2', 'ocean-0', 'ocean-1', 'ruins-1', 'ruins-2', 'crystal-2', 'gas-0', 'gas-2', 'volcanic-1', 'volcanic-2', 'desert-0', 'ice-0', 'crystal-0', 'ruins-0', 'ocean-2'];
+  game.contractsDone = 4;
+  game.achievements = ['first-chart', 'half-sky', 'keybearer', 'lane-keeper', 'drone-hunter', 'archivist', 'contractor', 'beacon-lighter'];
   game.contracts = [{
-    id: 'shot-contract', title: 'Survey commission', kind: 'chart', amount: 3, progress: 2,
-    reward: 175, score: 140, from: 'Kestrel Dock', text: 'Chart 3 new worlds for the archive',
-  }, {
-    id: 'shot-haul-2', title: 'Cargo run', kind: 'haul', cargoKind: 'ore', amount: 4,
-    destId: game.galaxy.stations[1].name, progress: 0, reward: 164, score: 120,
-    from: 'Kestrel Dock', text: 'Deliver 4 ore to ' + game.galaxy.stations[1].name,
+    id: 'shot-haul-2', title: 'Cargo run', kind: 'haul', cargoKind: 'relic', amount: 1,
+    destId: game.galaxy.stations[1].name, progress: 0, reward: 210, score: 150,
+    from: 'Kestrel Dock', text: 'Deliver 1 relic to ' + game.galaxy.stations[1].name,
   }];
-  game.codex = CODEX_9.slice(); game.contractsDone = 2;
-  // Pick the anomaly whose nearest planet can share the frame, then
-  // place the ship between them so all three read at a glance.
-  let anomaly = null, backdrop = null, bestScore = -1;
-  for (const a of game.galaxy.anomalies) {
-    const p = game.galaxy.planets.slice().sort((x, y) => Math.hypot(x.x - a.x, x.y - a.y) - Math.hypot(y.x - a.x, y.y - a.y))[0];
-    const d = Math.hypot(p.x - a.x, p.y - a.y);
-    const score = richNeighbourhood(game, a.x, a.y) + (p.ring ? 16 : 0) + p.r / 4 - Math.max(0, d - 480) / 18;
-    if (score > bestScore) { bestScore = score; anomaly = a; backdrop = p; }
-  }
-  backdrop.charted = false; backdrop.scan = 0.97;
+  addLog(game, '<b>Achievement — Lane Keeper.</b> Hold all 3 Star Keys. (7/9)', 'gold');
+  addLog(game, '<b>STAR KEY recovered</b> from Anomaly Vigil! (3/3) — the Beacon awaits.', 'gold');
+  addLog(game, '<b>THE AURORA BEACON BURNS AGAIN.</b> Light rolls down the lanes, world to world.', 'gold');
+  const beacon = game.galaxy.beacon;
+  beacon.lit = true;
+  // No world shares this corner of the sky, so the frame is built
+  // from the Beacon, the ship, and the last guardians' wreckage.
   const ship = game.ship;
-  const mx = (anomaly.x + backdrop.x) / 2, my = (anomaly.y + backdrop.y) / 2;
-  const dx = backdrop.x - anomaly.x, dy = backdrop.y - anomaly.y, dl = Math.hypot(dx, dy) || 1;
-  ship.x = mx - (dy / dl) * 118 - (dx / dl) * 12;
-  ship.y = my + (dx / dl) * 118 - (dy / dl) * 12;
-  ship.angle = Math.atan2(anomaly.y - ship.y, anomaly.x - ship.x);
-  ship.vx = 46; ship.vy = -22; ship.thrusting = true; ship.scanPulse = 0.8;
-  // The anomaly's own guardians, mid-battle: one exploding, one closing.
-  const guards = game.drones.filter((d) => d.alive && d.homeAnomaly === anomaly.id);
-  const others = game.drones.filter((d) => d.alive && d.homeAnomaly !== anomaly.id);
-  const warden = guards[0] || others[0], wing = guards[1] || others[1];
-  if (warden) {
-    warden.x = anomaly.x - 30; warden.y = anomaly.y + 72; warden.hp = 1;
-    warden.angle = Math.atan2(ship.y - warden.y, ship.x - warden.x);
-    burst(game.particles, warden.x, warden.y, '#ffb35c', 84, 205, 1.3, 5);
-    burst(game.particles, warden.x, warden.y, '#ffffff', 30, 120, 0.8, 3.6);
-    burst(game.particles, warden.x, warden.y, '#ff6b7a', 26, 150, 1.1, 4);
-    debris(game.particles, warden.x, warden.y, '#ff8c42', 30);
-    shockwave(game.particles, warden.x, warden.y, '#ffb35c', 215, 1.15);
-    shockwave(game.particles, warden.x, warden.y, '#ffffff', 130, 0.9);
-  }
-  const face = (d, x, y) => { d.x = x; d.y = y; d.angle = Math.atan2(ship.y - y, ship.x - x); };
-  if (wing) face(wing, anomaly.x + 155, anomaly.y - 150);
-  if (others[2]) face(others[2], anomaly.x - 175, anomaly.y + 45);
-  game.bullets.push(
-    { x: ship.x + 95, y: ship.y - 52, vx: 560, vy: -330, hostile: false, life: 0.8, dmg: 2 },
-    { x: ship.x + 150, y: ship.y - 84, vx: 560, vy: -330, hostile: false, life: 0.8, dmg: 2 },
-    { x: anomaly.x + 90, y: anomaly.y - 96, vx: -380, vy: 200, hostile: true, life: 1.2, dmg: 6 });
+  ship.x = beacon.x - 205; ship.y = beacon.y + 135;
+  ship.angle = Math.atan2(beacon.y - ship.y, beacon.x - ship.x);
+  ship.vx = 34; ship.vy = -16; ship.thrusting = true; ship.scanPulse = 0.8;
+  // The relighting, mid-bloom: waves, sparks and the score pop.
+  burst(game.particles, beacon.x, beacon.y, '#ffffff', 90, 260, 2, 3.8);
+  burst(game.particles, beacon.x, beacon.y, '#5ee7ff', 60, 180, 1.8, 3.2);
+  burst(game.particles, beacon.x, beacon.y, '#ffd166', 36, 130, 2.2, 2.8);
+  shockwave(game.particles, beacon.x, beacon.y, '#ffffff', 400, 1.9);
+  shockwave(game.particles, beacon.x, beacon.y, '#5ee7ff', 250, 1.5);
+  sparkleBurst(game.particles, beacon.x, beacon.y, '#ffd166', 26);
+  popText(game.particles, beacon.x, beacon.y - 150, 'THE LANES BURN AGAIN', '#ffffff');
   burst(game.particles, ship.x - 20, ship.y + 8, '#ffb35c', 14, 70, 0.8, 3);
-  // The backdrop world completes its scan this instant: sparkles and
-  // the score pop land together, the pop clear of the name label.
-  sparkleBurst(game.particles, backdrop.x, backdrop.y, '#7bed9f', 30);
-  popText(game.particles, backdrop.x, backdrop.y - backdrop.r - 74, 'CHARTED +100', '#7bed9f');
-  // Fit ship, anomaly and planet into the open centre of the frame.
-  const xs = [ship.x, anomaly.x, backdrop.x], ys = [ship.y, anomaly.y, backdrop.y];
-  game.cam.x = (Math.min(...xs) + Math.max(...xs)) / 2 - game.cam.w * 0.5 - 95;
-  game.cam.y = (Math.min(...ys) + Math.max(...ys)) / 2 - game.cam.h * 0.5 + 35;
+  // The last guardians: one burning at the right, one closing high,
+  // tracers still in the air — the price of the keys, on screen.
+  const guards = game.drones.filter((d) => d.alive);
+  const face = (d, x, y) => { d.x = x; d.y = y; d.angle = Math.atan2(ship.y - y, ship.x - x); };
+  if (guards[0]) {
+    face(guards[0], beacon.x + 225, beacon.y + 165); guards[0].hp = 1;
+    burst(game.particles, guards[0].x, guards[0].y, '#ffb35c', 56, 180, 1.2, 4.4);
+    burst(game.particles, guards[0].x, guards[0].y, '#ffffff', 20, 110, 0.8, 3.2);
+    debris(game.particles, guards[0].x, guards[0].y, '#ff8c42', 22);
+    shockwave(game.particles, guards[0].x, guards[0].y, '#ffb35c', 150, 1);
+  }
+  if (guards[1]) face(guards[1], beacon.x + 310, beacon.y - 130);
+  game.bullets.push(
+    { x: ship.x + 80, y: ship.y - 44, vx: 540, vy: -300, hostile: false, life: 0.8, dmg: 2 },
+    { x: ship.x + 128, y: ship.y - 70, vx: 540, vy: -300, hostile: false, life: 0.8, dmg: 2 },
+    { x: beacon.x + 260, y: beacon.y - 100, vx: -360, vy: 170, hostile: true, life: 1.2, dmg: 6 });
+  // Frame it: Beacon centre, pillar climbing past the banner, ship
+  // below-left, wreckage right, HUD panels clear of the action.
+  game.cam.x = beacon.x - game.cam.w * 0.5;
+  game.cam.y = beacon.y - game.cam.h * 0.56;
   game.frozenCamera = true;
+  banner('THE AURORA BEACON BURNS AGAIN', 60000);
 }
 // Surface: rover mid-expedition on a crystal world, lander behind,
 // a relic shrine glowing ahead, the sister world huge in the sky.
 export function stageSurface(game) {
   richShip(game, { keys: 1, score: 1980 }); chartSome(game, 8);
   game.codex = CODEX_9.slice(); // same voyage as the cover: 9 pages in
+  game.achievements = ['first-chart', 'keybearer'];
   seedLog(game);
   const planet = game.galaxy.planets.find((p) => p.kind === 'crystal')
     || game.galaxy.planets.find((p) => p.kind === 'terran') || game.galaxy.planets[0];
@@ -153,6 +140,7 @@ export function stageChart(game) {
   }];
   game.codex = ['terran-0', 'terran-2', 'desert-1', 'ice-2', 'ocean-0', 'ocean-1', 'ruins-1', 'ruins-2', 'crystal-2', 'gas-0', 'gas-2', 'volcanic-1', 'volcanic-2', 'desert-0', 'ice-0', 'crystal-0', 'ruins-0', 'ocean-2'];
   game.contractsDone = 4;
+  game.achievements = ['first-chart', 'half-sky', 'keybearer', 'drone-hunter', 'archivist', 'contractor'];
   // A voyage trail winding from home port toward the ship.
   game.trail = [];
   const home0 = game.galaxy.home, anchor = game.galaxy.planets[6];
@@ -173,6 +161,8 @@ export function stageChart(game) {
 // and trade on display, the station turning behind the panel.
 export function stageStation(game) {
   richShip(game, { credits: 642, fuel: 58, hull: 96 }); chartSome(game, 9); seedLog(game);
+  game.achievements = ['first-chart', 'half-sky', 'keybearer', 'drone-hunter', 'contractor'];
+  game.codex = CODEX_9.slice(); game.contractsDone = 3;
   addLog(game, 'Docked at <b>Farlight Depot</b>. The dock crew waves us in.', '');
   const station = game.galaxy.stations[3] || game.galaxy.stations[0];
   game.ship.x = station.x + 120; game.ship.y = station.y - 150;

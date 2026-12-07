@@ -40,7 +40,8 @@ export function updateHud(game) {
   $('ship-stats').innerHTML =
     'Engine ' + pips(u.engine) + ' · Scanner ' + pips(u.scanner) + ' · Cannon ' + pips(u.cannon) +
     '<br>Scan range ' + st.scanRange + ' · Cargo cap ' + st.cargoCap +
-    '<br>Codex ' + (game.codex ? game.codex.length : 0) + '/24 (C to read) · Contracts done ' + (game.contractsDone || 0);
+    '<br>Codex ' + (game.codex ? game.codex.length : 0) + '/24 (C to read) · Contracts done ' + (game.contractsDone || 0) +
+    ' · Achievements ' + (game.achievements ? game.achievements.length : 0) + '/9';
   const obj = currentObjective(game);
   $('objective-text').textContent = obj ? obj.text : 'The Expanse is yours, cartographer.';
   $('objective-list').innerHTML = OBJECTIVES.map((o) =>
@@ -53,7 +54,7 @@ export function updateHud(game) {
     if (near.kind === 'planet') hint = near.ref.charted ? 'press E to land' : 'hold SPACE to scan';
     if (near.kind === 'station') hint = 'press E to dock';
     if (near.kind === 'anomaly') hint = near.ref.keyTaken ? 'key already taken' : 'defeat its drones, then press E';
-    if (near.kind === 'beacon') hint = ship.keys >= 3 ? 'press E to light it!' : 'needs 3 Star Keys (' + ship.keys + '/3)';
+    if (near.kind === 'beacon') hint = game.galaxy.beacon.lit ? 'the lanes burn again' : ship.keys >= 3 ? 'press E to light it!' : 'needs 3 Star Keys (' + ship.keys + '/3)';
     const name = near.kind === 'beacon' ? 'Aurora Beacon' : near.ref.name;
     $('target-text').innerHTML = '<b>' + name + '</b> — ' + Math.round(near.d) + ' units<br>' + hint;
   } else $('target-text').textContent = 'No site in range.';
@@ -176,4 +177,8 @@ export function renderEnd(won, scoreInfo, reason) {
     '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td><td>' + r[2] + '</td></tr>').join('') +
     '<tr><td><b>FINAL SCORE</b></td><td></td><td>' + scoreInfo.total + '</td></tr>';
   $('end-rank').textContent = 'RANK: ' + scoreInfo.rank;
+  const achEl = $('end-achievements');
+  if (achEl) achEl.textContent = scoreInfo.achievements && scoreInfo.achievements.length
+    ? 'Achievements: ' + scoreInfo.achievements.join(' · ')
+    : 'No achievements this voyage — the archive keeps nine commendations for the next cartographer.';
 }

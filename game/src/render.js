@@ -276,10 +276,26 @@ function drawBeacon(ctx, cam, beacon, time) {
   const pulse = 0.5 + 0.5 * Math.sin(time * 2);
   ctx.save(); ctx.translate(x, y);
   if (beacon.lit) {
-    const beam = ctx.createLinearGradient(0, 0, 0, -320);
-    beam.addColorStop(0, 'rgba(255,255,255,0.85)'); beam.addColorStop(1, 'rgba(94,231,255,0)');
+    // The relit Beacon throws a pillar of light skyward, flanked by
+    // two leaner beams, with halo rings breathing outward — the
+    // brightest thing in the Expanse, readable across the chart.
+    const beam = ctx.createLinearGradient(0, 0, 0, -380);
+    beam.addColorStop(0, 'rgba(255,255,255,0.95)'); beam.addColorStop(0.5, 'rgba(94,231,255,0.5)'); beam.addColorStop(1, 'rgba(94,231,255,0)');
     ctx.fillStyle = beam;
-    ctx.beginPath(); ctx.moveTo(-9, 0); ctx.lineTo(9, 0); ctx.lineTo(34, -320); ctx.lineTo(-34, -320); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(10, 0); ctx.lineTo(38, -380); ctx.lineTo(-38, -380); ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = 0.55;
+    for (const lean of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(lean * 6, 0); ctx.lineTo(lean * 16, 0); ctx.lineTo(lean * 150, -300); ctx.lineTo(lean * 118, -300); ctx.closePath(); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    for (let i = 0; i < 3; i++) {
+      const rr = 34 + ((time * 26 + i * 30) % 90);
+      ctx.strokeStyle = 'rgba(94,231,255,' + (0.5 * (1 - (rr - 34) / 90)).toFixed(2) + ')';
+      ctx.lineWidth = 2.4; circle(ctx, 0, 0, rr); ctx.stroke();
+    }
+    const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, 120);
+    glow.addColorStop(0, 'rgba(255,255,255,0.5)'); glow.addColorStop(1, 'rgba(94,231,255,0)');
+    ctx.fillStyle = glow; circle(ctx, 0, 0, 120); ctx.fill();
   }
   ctx.strokeStyle = beacon.lit ? '#ffffff' : '#9db4d8'; ctx.lineWidth = 3;
   ctx.shadowColor = '#5ee7ff'; ctx.shadowBlur = beacon.lit ? 22 : 6 + pulse * 6;
@@ -447,14 +463,14 @@ export function drawFrame(ctx, cam, galaxy, ship, drones, bullets, particles, ti
 // The star chart overlay: charted worlds with kinds, the voyage
 // trail, contract routes, and the fuel-range ring that makes
 // every route a decision.
-export function drawStarChart(ctx, galaxy, ship, contracts, trail) {
+export function drawStarChart(ctx, galaxy, ship, contracts, trail, game) {
   const W = ctx.canvas.width, H = ctx.canvas.height;
   ctx.fillStyle = '#050a18'; ctx.fillRect(0, 0, W, H);
   const sx = (wx) => 30 + (wx / WORLD_W) * (W - 60);
   const sy = (wy) => 24 + (wy / WORLD_H) * (H - 48);
   ctx.font = '800 14px ' + FONT; ctx.textAlign = 'left'; ctx.fillStyle = '#eaf2ff';
   const charted = galaxy.planets.filter((p) => p.charted).length;
-  ctx.fillText('CHARTED ' + charted + '/18 WORLDS · STAR KEYS ' + ship.keys + '/3', 30, 22);
+  ctx.fillText('CHARTED ' + charted + '/18 WORLDS · STAR KEYS ' + ship.keys + '/3 · CODEX ' + (game && game.codex ? game.codex.length : 0) + '/24 · ACHIEVEMENTS ' + (game && game.achievements ? game.achievements.length : 0) + '/9', 30, 22);
   ctx.strokeStyle = 'rgba(94,231,255,0.14)';
   for (let i = 1; i < 6; i++) {
     ctx.beginPath(); ctx.moveTo(sx(WORLD_W * i / 6), 20); ctx.lineTo(sx(WORLD_W * i / 6), H - 20); ctx.stroke();

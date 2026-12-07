@@ -13,6 +13,7 @@ import { planetLanding, SPACE_EVENTS, currentObjective, objectiveTarget, finalSc
 import { show, hide, showHud, updateHud, addLog, toast, banner, announce, openDialog, closeDialog, renderStation, renderEnd, renderCodex } from './ui.js';
 import { initAudio, sfx, setEngineLevel, setAudioEnabled, audioEnabled } from './audio.js';
 import { saveGame, loadSave, clearSave, applySave } from './save.js';
+import { checkAchievements } from './achievements.js';
 import { stageShot } from './shots.js';
 
 const canvas = document.getElementById('game');
@@ -35,7 +36,7 @@ function newGame(seed) {
   const g = {
     galaxy, ship, cam, drones: spawnDrones(galaxy), bullets: [], particles: makeParticles(),
     time: 0, chartedCount: 0, soldOnce: false, log: [], nearest: null, dockedAt: null,
-    contracts: [], contractsDone: 0, offers: [], surface: null, codex: [], trail: [], trailTimer: 0,
+    contracts: [], contractsDone: 0, offers: [], surface: null, codex: [], achievements: [], trail: [], trailTimer: 0,
     frozenCamera: false, finished: false, won: false, rng: makeRng(seed ^ 0x9e3779b9),
   };
   cam.x = ship.x - cam.w / 2; cam.y = ship.y - cam.h / 2;
@@ -48,7 +49,16 @@ function resize() {
 window.addEventListener('resize', resize); resize();
 function totalScore(g) {
   return g.ship.score + g.chartedCount * 100 + g.ship.kills * 60 + g.ship.keys * 300
-    + (g.codex ? g.codex.length * 40 : 0) + (g.contractsDone || 0) * 50;
+    + (g.codex ? g.codex.length * 40 : 0) + (g.contractsDone || 0) * 50 + (g.achievements ? g.achievements.length * 50 : 0);
+}
+// Commendations: unlock, celebrate in the log, pay 50 score each.
+function awardCheck() {
+  for (const a of checkAchievements(game)) {
+    toast('ACHIEVEMENT — ' + a.name + ': ' + a.note + '. +50 score.', 3400);
+    addLog(game, '<b>Achievement — ' + a.name + '.</b> ' + a.note + '. (' + game.achievements.length + '/9)', 'gold');
+    popText(game.particles, game.ship.x, game.ship.y - 54, a.name.toUpperCase(), '#ffd166');
+    announce('Achievement unlocked: ' + a.name + '.');
+  }
 }
 function startRun(seed, save) {
   game = newGame(seed);
@@ -120,7 +130,7 @@ function scanStep(dt) {
       sfx('key');
     }
     addLog(game, 'Charted <b>' + p.name + '</b> (' + game.chartedCount + '/18). +100 score. Press E nearby to land.', 'good');
-    announce(p.name + ' charted.'); contractEvent({ type: 'charted' });
+    announce(p.name + ' charted.'); contractEvent({ type: 'charted' }); awardCheck();
   } else if (Math.random() < dt * 0.8) sfx('scan');
 }
 function interact() {
@@ -149,7 +159,7 @@ function completeContract(c) {
   game.contracts = game.contracts.filter((x) => x !== c); game.contractsDone++;
   banner('CONTRACT COMPLETE — +' + c.reward + ' CREDITS', 3000);
   addLog(game, '<b>Contract complete:</b> ' + c.text + '. Paid ' + c.reward + ' credits, +' + c.score + ' score.', 'gold');
-  sfx('upgrade'); announce('Contract complete. ' + c.reward + ' credits paid.'); saveGame(game);
+  sfx('upgrade'); announce('Contract complete. ' + c.reward + ' credits paid.'); awardCheck(); saveGame(game);
 }
 // Surface expeditions: rover down, haul up, then the orbit choices.
 function openLanding(planet) {
@@ -216,6 +226,7 @@ function finishLandingChoice(planet, choice, alreadyCounted) {
     announce('Codex fragment recovered. ' + game.codex.length + ' of 24 pages. Press C to read the codex.');
   }
   sfx(game.codex.length > codexBefore ? 'lore' : choice.id === 'leave' ? 'click' : 'pickup');
+  awardCheck();
   if (game.ship.hull <= 0) hurt(0, 'the expedition');
   saveGame(game);
 }
@@ -289,7 +300,7 @@ function enterAnomaly(anomaly) {
   shockwave(game.particles, anomaly.x, anomaly.y, '#c39bff', 170, 1.2);
   sfx('key'); banner('STAR KEY RECOVERED (' + ship.keys + '/3)', 3200);
   addLog(game, '<b>STAR KEY recovered</b> from ' + anomaly.name + '! (' + ship.keys + '/3)', 'gold');
-  announce('Star Key recovered. ' + ship.keys + ' of 3.'); saveGame(game);
+  announce('Star Key recovered. ' + ship.keys + ' of 3.'); awardCheck(); saveGame(game);
 }
 function touchBeacon() {
   const ship = game.ship;
@@ -299,12 +310,18 @@ function touchBeacon() {
     return;
   }
   game.galaxy.beacon.lit = true;
-  burst(game.particles, game.galaxy.beacon.x, game.galaxy.beacon.y, '#ffffff', 80, 240, 1.8, 3.6);
-  burst(game.particles, game.galaxy.beacon.x, game.galaxy.beacon.y, '#5ee7ff', 50, 150, 1.5, 3);
-  shockwave(game.particles, game.galaxy.beacon.x, game.galaxy.beacon.y, '#ffffff', 320, 1.6);
-  banner('THE AURORA BEACON BURNS AGAIN', 4000);
-  addLog(game, '<b>THE AURORA BEACON BURNS AGAIN.</b> The lanes are lit.', 'gold');
-  endTimer = 2.2; game.wonPending = true;
+  const bx = game.galaxy.beacon.x, by = game.galaxy.beacon.y;
+  burst(game.particles, bx, by, '#ffffff', 110, 280, 2.2, 4);
+  burst(game.particles, bx, by, '#5ee7ff', 70, 190, 1.9, 3.4);
+  burst(game.particles, bx, by, '#ffd166', 40, 140, 2.4, 3);
+  shockwave(game.particles, bx, by, '#ffffff', 420, 2);
+  shockwave(game.particles, bx, by, '#5ee7ff', 260, 1.6);
+  ringPulse(game.particles, bx, by, '#ffffff', 60);
+  popText(game.particles, bx, by - 120, 'THE LANES BURN AGAIN', '#ffffff');
+  banner('THE AURORA BEACON BURNS AGAIN', 4200);
+  addLog(game, '<b>THE AURORA BEACON BURNS AGAIN.</b> Light rolls down the lanes, world to world.', 'gold');
+  awardCheck(); sfx('win');
+  endTimer = 3.4; game.wonPending = true; game.finaleFx = 0.3;
 }
 function fireSpaceEvent() {
   const pool = SPACE_EVENTS.filter((e) => e.id !== lastEventId);
@@ -401,7 +418,7 @@ function stepGame(dt) {
         debris(game.particles, ev.x, ev.y, '#ff8c42', 12);
         shockwave(game.particles, ev.x, ev.y, '#ffb35c', 95, 0.7);
         addLog(game, 'Drone destroyed. +60 score (' + ship.kills + ' total).', 'good');
-        contractEvent({ type: 'kill' });
+        contractEvent({ type: 'kill' }); awardCheck();
       }
       sfx(ev.killed ? 'explosion' : 'hit');
     }
@@ -419,7 +436,22 @@ function stepGame(dt) {
   objectiveCheck();
   saveTimer -= dt;
   if (saveTimer <= 0) { saveTimer = 5; saveGame(game); }
-  if (endTimer > 0) { endTimer -= dt; if (endTimer <= 0) endRun(!!game.wonPending, game.loseReason || ''); }
+  if (endTimer > 0) {
+    endTimer -= dt;
+    // The relighting演出: waves of light roll out while the end
+    // screen waits — the voyage's last, brightest seconds.
+    if (game.wonPending) {
+      game.finaleFx = (game.finaleFx || 0) - dt;
+      if (game.finaleFx <= 0) {
+        game.finaleFx = 0.38;
+        const bx = game.galaxy.beacon.x, by = game.galaxy.beacon.y;
+        shockwave(game.particles, bx, by, '#5ee7ff', 300 + Math.random() * 180, 1.5);
+        burst(game.particles, bx, by, '#ffffff', 22, 200, 1.4, 3);
+        sparkleBurst(game.particles, bx, by, '#ffd166', 12);
+      }
+    }
+    if (endTimer <= 0) endRun(!!game.wonPending, game.loseReason || '');
+  }
 }
 function refreshScore() {
   game.ship.scoreDisplay = totalScore(game);
@@ -441,18 +473,18 @@ function frame(now) {
   if (mode === 'playing' && !SHOT) stepGame(dt);
   stepParticles(game.particles, (mode === 'playing' || SHOT) ? dt : 0);
   if (SHOT === 'cover' && mode === 'playing') {
-    // Keep the staged cover battle alive for the camera: engines lit,
-    // scanner sweeping, fresh explosion debris every second.
+    // Keep the staged Beacon relighting alive for the camera:
+    // engines lit, light waves rolling out of the pillar.
     game.ship.thrusting = true; game.ship.scanPulse = 0.85;
     game.shotFx = (game.shotFx || 0) - dt;
     if (game.shotFx <= 0) {
-      game.shotFx = 0.9;
-      const a = game.galaxy.anomalies.find((an) => !an.keyTaken);
-      if (a) {
-        burst(game.particles, a.x - 70, a.y - 40, '#ffb35c', 16, 120, 0.9, 3);
-        debris(game.particles, a.x - 70, a.y - 40, '#ff8c42', 6);
-        shockwave(game.particles, a.x - 70, a.y - 40, '#ffb35c', 80, 0.8);
-      }
+      game.shotFx = 0.42;
+      const bx = game.galaxy.beacon.x, by = game.galaxy.beacon.y;
+      shockwave(game.particles, bx, by, '#5ee7ff', 300 + Math.random() * 160, 1.4);
+      burst(game.particles, bx, by, '#ffffff', 18, 190, 1.3, 3);
+      sparkleBurst(game.particles, bx, by, '#ffd166', 10);
+      const wreck = game.drones.find((d) => d.alive && d.hp === 1);
+      if (wreck) { burst(game.particles, wreck.x, wreck.y, '#ffb35c', 14, 130, 0.9, 3.4); debris(game.particles, wreck.x, wreck.y, '#ff8c42', 5); }
       burst(game.particles, game.ship.x - 18, game.ship.y + 6, '#ffb35c', 8, 60, 0.7, 2.8);
     }
   }
@@ -481,7 +513,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (mode === 'playing') {
     if (k === 'e') interact();
-    if (k === 'm') { mode = 'chart'; drawStarChart(document.getElementById('chart-canvas').getContext('2d'), game.galaxy, game.ship, game.contracts, game.trail); show('screen-chart'); }
+    if (k === 'm') { mode = 'chart'; drawStarChart(document.getElementById('chart-canvas').getContext('2d'), game.galaxy, game.ship, game.contracts, game.trail, game); show('screen-chart'); }
     if (k === 'c') { mode = 'codex'; renderCodex(game); show('screen-codex'); sfx('click'); }
     if (k === 'p') { pauseReturn = 'playing'; mode = 'pause'; document.getElementById('pause-stats').textContent = 'Score ' + totalScore(game) + ' · Worlds ' + game.chartedCount + '/18 · Star Keys ' + game.ship.keys + '/3 · Time ' + Math.floor(game.time / 60) + ' min'; show('screen-pause'); }
     if (k === 'h') { helpReturn = 'playing'; mode = 'help'; show('screen-how'); }
@@ -550,7 +582,7 @@ if (SHOT && SHOT !== 'title') {
   if (SHOT === 'surface') mode = 'surface';
   if (SHOT === 'chart') {
     mode = 'chart';
-    drawStarChart(document.getElementById('chart-canvas').getContext('2d'), game.galaxy, game.ship, game.contracts, game.trail);
+    drawStarChart(document.getElementById('chart-canvas').getContext('2d'), game.galaxy, game.ship, game.contracts, game.trail, game);
     show('screen-chart');
   }
   if (SHOT === 'victory') { mode = 'end'; renderEnd(true, finalScore(game, true), ''); show('screen-end'); }
